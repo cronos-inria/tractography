@@ -31,11 +31,7 @@ def main(
 ) -> None:
     """Load file inputs, call :func:`tractography.tod`, and save its result."""
     field = cast(Nifti1Image, nib.loadsave.load(field_path))
-    domain = (
-        cast(Nifti1Image, nib.loadsave.load(domain_path))
-        if domain_path is not None
-        else None
-    )
+    domain = cli_utils.load_domain(domain_path)
     tracking_algorithm = cli_utils.make_tracking_algorithm(field, algorithm)
     result = tg.tod(
         field,

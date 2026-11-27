@@ -12,6 +12,7 @@ from trimesh import Trimesh
 from .opencl import BufferAccess, OpenCLRuntime
 
 type Points = np.ndarray[tuple[int, int], Any]
+type LocateResult = np.ndarray[tuple[int], np.dtype[np.int32]]
 type ContainsResult = np.ndarray[tuple[int], np.dtype[np.bool_]]
 
 _OPENCL_DIR = files("tractography.resources") / "kernels"
@@ -20,7 +21,10 @@ _OPENCL_DIR = files("tractography.resources") / "kernels"
 class BaseDomain(ABC):
     """Abstract interface for domains used to constrain tractography.
 
-    ``contains()`` is the authoritative definition of domain membership.
+    ``domain_locate()`` is the authoritative definition of domain membership.
+    It returns a non-negative domain-specific ID for points inside the domain
+    and ``-1`` for points outside. ``contains()`` derives its result from this
+    locator.
     ``boundary`` supplies the surface used for boundary sampling and endpoint
     intersections; subclasses need not assume it encloses every point in the
     domain.
@@ -199,21 +203,28 @@ class BaseDomain(ABC):
         ]
 
     @abstractmethod
-    def contains(self, points: Points) -> ContainsResult:
-        """Authoritatively determine whether world-space points are in-domain.
+    def domain_locate(
+        self, points: Points, hints: np.ndarray | None = None
+    ) -> LocateResult:
+        """Return a domain-specific integer ID for each world-space point.
 
         Args:
             points: Array of points with shape ``(n_points, 3)``.
+            hints: Optional integer IDs from previous queries, one per point.
 
         Returns:
-            Boolean array with one result per point.
+            Integer array with one ID per point, using ``-1`` outside.
 
         Note:
             Boundary geometry is for sampling and intersections. It does not
-            replace this membership test, since a domain's supplied boundary
+            replace this locator, since a domain's supplied boundary
             may be open or may represent only part of its extent.
         """
         pass
+
+    def contains(self, points: Points) -> ContainsResult:
+        """Return whether each world-space point is in the domain."""
+        return self.domain_locate(points) >= 0
 
 
 def _voxel_boundary_mesh(mask: np.ndarray, affine: np.ndarray) -> Trimesh:
@@ -269,7 +280,7 @@ class Image(BaseDomain):
 
     Each voxel occupies the half-open cell ``[i - 0.5, i + 0.5)`` on each
     index axis. The boundary mesh is the exposed-face surface of the union of
-    those cells. ``contains()`` remains the authoritative membership test.
+    those cells. ``domain_locate()`` remains the authoritative locator.
     """
 
     def __init__(self, image_data: SpatialImage):
@@ -311,7 +322,7 @@ class Image(BaseDomain):
         super().__init__(boundary)
 
     def get_source(self) -> str:
-        """Return OpenCL source for image containment and boundary sampling."""
+        """Return OpenCL source for image location and boundary sampling."""
         return super().get_source() + """
         #define DOMAIN_ARGS \\
             __global const float4* domain_boundary_vertices, \\
@@ -355,7 +366,7 @@ class Image(BaseDomain):
             __global const float4* domain_inverse_affine;
         } Domain;
 
-        bool domain_contains(Domain d, float3 pos) {
+        int domain_locate(Domain d, float3 pos, int hint) {
 
             // Transform the point from world coordinates to voxel coordinates.
             float4 pos_h = (float4)(pos.x, pos.y, pos.z, 1.0f);
@@ -372,13 +383,13 @@ class Image(BaseDomain):
             if (voxel.x < 0 || voxel.x >= d.dims.x ||
                 voxel.y < 0 || voxel.y >= d.dims.y ||
                 voxel.z < 0 || voxel.z >= d.dims.z) {
-                return false;
+                return -1;
             }
 
             // Any non-zero value in the mask indicates the voxel is within the
             // domain.
-            size_t idx = voxel.x * (d.dims.y * d.dims.z) + voxel.y * d.dims.z + voxel.z;
-            return d.mask[idx] != 0;
+            int idx = voxel.x * (d.dims.y * d.dims.z) + voxel.y * d.dims.z + voxel.z;
+            return d.mask[idx] != 0 ? idx : -1;
         }
         """
 
@@ -397,19 +408,21 @@ class Image(BaseDomain):
         )
         return super().get_args(runtime) + [values_buffer, self.dims, affine_buffer]
 
-    def contains(self, points: Points) -> ContainsResult:
-        """Check whether world-space points map to nonzero image voxels.
+    def domain_locate(
+        self, points: Points, hints: np.ndarray | None = None
+    ) -> LocateResult:
+        """Return flat C-order voxel IDs for occupied in-bounds points.
 
         Points are mapped to the nearest voxel using the image's inverse affine.
-        Points outside the image bounds are considered outside the domain.
-        This method is an implementation reference, consider using
-        tg.domain.contains for better performance with OpenCL.
+        Points outside the image or in zero-valued voxels return ``-1``.
+        Hints are ignored. This method is an implementation reference; use
+        ``tg.domain.locate`` for OpenCL execution.
 
         Args:
             points: Array of points with shape ``(n_points, 3)``.
 
         Returns:
-            Boolean array with one result per point.
+            Integer array with one C-order flattened voxel ID per point.
         """
 
         # Convert all points to homogeneous coordinates.
@@ -424,10 +437,401 @@ class Image(BaseDomain):
             & (0 <= z) & (z < depth)
         )
 
-        # Query the image values for the in-bounds voxels.
-        result = np.zeros(x.shape, dtype=np.bool_)
-        result[in_bounds] = self.values[*voxel[in_bounds].T] != 0
+        result = np.full(x.shape, -1, dtype=np.int32)
+        occupied = np.zeros(x.shape, dtype=np.bool_)
+        occupied[in_bounds] = self.values[*voxel[in_bounds].T] != 0
+        result[occupied] = (
+            x[occupied] * (height * depth)
+            + y[occupied] * depth
+            + z[occupied]
+        )
         return result
+
+
+class Tetrahedral(BaseDomain):
+    """Tracking domain defined by a conforming tetrahedral volume mesh.
+
+    Membership is tested with barycentric coordinates. The absolute tolerance
+    is ``1e-4`` in world-space distance from each tetrahedron face.
+    """
+
+    tolerance = 1e-4
+
+    def __init__(self, vertices: np.ndarray, tetrahedra: np.ndarray) -> None:
+        """Create a domain from world-space vertices and tetrahedron indices.
+
+        Args:
+            vertices: Finite numeric array with shape ``(n_vertices, 3)``.
+            tetrahedra: Integer array with shape ``(n_tetrahedra, 4)``.
+
+        Raises:
+            TypeError: If either input is not a NumPy array or has an invalid
+                data type.
+            ValueError: If the mesh is malformed, degenerate, duplicated, or
+                has a non-manifold face.
+        """
+        if not isinstance(vertices, np.ndarray):
+            raise TypeError("vertices must be a NumPy array.")
+        if not isinstance(tetrahedra, np.ndarray):
+            raise TypeError("tetrahedra must be a NumPy array.")
+        if vertices.ndim != 2 or vertices.shape[1:] != (3,):
+            raise ValueError("vertices must have shape (n_vertices, 3).")
+        if tetrahedra.ndim != 2 or tetrahedra.shape[1:] != (4,):
+            raise ValueError("tetrahedra must have shape (n_tetrahedra, 4).")
+        if vertices.dtype.kind not in "fiu":
+            raise TypeError("vertices must have a real numeric data type.")
+        if tetrahedra.dtype.kind not in "iu":
+            raise TypeError("tetrahedra must have an integer data type.")
+        if len(vertices) == 0:
+            raise ValueError("vertices must contain at least one vertex.")
+        if len(vertices) > np.iinfo(np.int32).max:
+            raise ValueError("The mesh exceeds the supported vertex count.")
+        if len(tetrahedra) == 0:
+            raise ValueError("tetrahedra must contain at least one tetrahedron.")
+        if len(tetrahedra) > np.iinfo(np.int32).max:
+            raise ValueError("The mesh exceeds the supported tetrahedron count.")
+
+        world_vertices = np.asarray(vertices, dtype=np.float64)
+        if not np.all(np.isfinite(world_vertices)):
+            raise ValueError("vertices must contain only finite coordinates.")
+        if tetrahedra.dtype.kind == "u" and np.any(tetrahedra > np.iinfo(np.int64).max):
+            raise ValueError("tetrahedra contains an index outside the supported range.")
+        cells = np.asarray(tetrahedra, dtype=np.int64)
+        if np.any(cells < 0) or np.any(cells >= len(world_vertices)):
+            raise ValueError("tetrahedra contains an out-of-range vertex index.")
+        if np.any(np.sort(cells, axis=1)[:, 1:] == np.sort(cells, axis=1)[:, :-1]):
+            raise ValueError("Each tetrahedron must contain four distinct indices.")
+        if len(np.unique(np.sort(cells, axis=1), axis=0)) != len(cells):
+            raise ValueError("Duplicate tetrahedra are not allowed.")
+
+        cell_vertices = world_vertices[cells]
+        edges = cell_vertices[:, 1:] - cell_vertices[:, :1]
+        determinants = np.linalg.det(edges)
+        edge_scales = np.max(np.linalg.norm(edges, axis=2), axis=1)
+        if np.any(
+            ~np.isfinite(determinants)
+            | (edge_scales == 0)
+            | (np.abs(determinants) <= 1e-12 * edge_scales**3)
+        ):
+            raise ValueError("Every tetrahedron must be non-degenerate.")
+
+        face_owners: dict[
+            tuple[int, int, int], tuple[int, int, tuple[int, int, int]]
+        ] = {}
+        self.tetrahedron_neighbors = np.full((len(cells), 4), -1, dtype=np.int32)
+        for cell_id, cell in enumerate(cells):
+            for omitted in range(4):
+                face_indices = np.delete(cell, omitted)
+                face = (int(face_indices[0]), int(face_indices[1]), int(face_indices[2]))
+                sorted_face = sorted(face)
+                key = (sorted_face[0], sorted_face[1], sorted_face[2])
+                owner = face_owners.get(key)
+                if owner is None:
+                    face_owners[key] = (cell_id, omitted, face)
+                else:
+                    neighbor_id, neighbor_face, _ = owner
+                    if self.tetrahedron_neighbors[neighbor_id, neighbor_face] != -1:
+                        raise ValueError(
+                            "A tetrahedral face cannot belong to more than two cells."
+                        )
+                    self.tetrahedron_neighbors[cell_id, omitted] = neighbor_id
+                    self.tetrahedron_neighbors[neighbor_id, neighbor_face] = cell_id
+
+        boundary_faces: list[tuple[int, int, int]] = []
+        for cell_id, omitted, face in face_owners.values():
+            if self.tetrahedron_neighbors[cell_id, omitted] != -1:
+                continue
+            face_array = np.asarray(face, dtype=np.int64)
+            triangle = world_vertices[face_array]
+            normal = np.cross(triangle[1] - triangle[0], triangle[2] - triangle[0])
+            face_center = np.mean(triangle, axis=0)
+            cell_center = np.mean(cell_vertices[cell_id], axis=0)
+            if np.dot(normal, face_center - cell_center) < 0:
+                face_array[[1, 2]] = face_array[[2, 1]]
+            boundary_faces.append(
+                (int(face_array[0]), int(face_array[1]), int(face_array[2]))
+            )
+        if not boundary_faces:
+            raise ValueError("The tetrahedral mesh must have an exterior boundary.")
+
+        self.vertices = np.ascontiguousarray(world_vertices)
+        self.tetrahedra = np.ascontiguousarray(cells, dtype=np.int32)
+        self.n_tetrahedra = len(cells)
+        self._barycentric_coefficients = np.empty((len(cells), 4, 4), dtype=np.float64)
+        for cell_id, points in enumerate(cell_vertices):
+            inverse_edges = np.linalg.inv((points[1:] - points[0]).T)
+            gradients = np.empty((4, 3), dtype=np.float64)
+            gradients[1:] = inverse_edges
+            gradients[0] = -np.sum(inverse_edges, axis=0)
+            offsets = np.empty(4, dtype=np.float64)
+            offsets[1:] = -gradients[1:] @ points[0]
+            offsets[0] = 1.0 - gradients[0] @ points[0]
+            self._barycentric_coefficients[cell_id, :, :3] = gradients
+            self._barycentric_coefficients[cell_id, :, 3] = offsets
+        self._barycentric_coefficients = np.ascontiguousarray(
+            self._barycentric_coefficients, dtype=np.float64
+        )
+        self._bounds_min = np.ascontiguousarray(cell_vertices.min(axis=1), dtype=np.float64)
+        self._bounds_max = np.ascontiguousarray(cell_vertices.max(axis=1), dtype=np.float64)
+
+        boundary = Trimesh(
+            vertices=self.vertices,
+            faces=np.asarray(boundary_faces, dtype=np.int64),
+            process=False,
+        )
+        super().__init__(boundary)
+
+    def get_source(self) -> str:
+        """Return OpenCL source for tetrahedron location and boundary sampling."""
+        return super().get_source() + r"""
+        #define DOMAIN_ARGS \
+            __global const float4* domain_boundary_vertices, \
+            __global const uint4* domain_boundary_indices, \
+            __global const float* domain_boundary_cumulative_areas, \
+            uint domain_n_boundary_triangles, \
+            __global const float4* domain_boundary_bvh_bounds_min, \
+            __global const float4* domain_boundary_bvh_bounds_max, \
+            __global const int4* domain_boundary_bvh_nodes, \
+            __global const uint* domain_boundary_bvh_triangles, \
+            uint domain_n_boundary_bvh_nodes, \
+            __global const float4* domain_barycentric_coefficients, \
+            __global const float4* domain_bounds_min, \
+            __global const float4* domain_bounds_max, \
+            __global const int4* domain_tetrahedron_neighbors, \
+            uint domain_n_tetrahedra
+
+        #define DOMAIN_BUILD(d) \
+            Boundary boundary = { \
+                domain_boundary_vertices, domain_boundary_indices, \
+                domain_boundary_cumulative_areas, domain_n_boundary_triangles \
+            }; \
+            BVH boundary_bvh = { \
+                domain_boundary_vertices, domain_boundary_indices, \
+                domain_boundary_bvh_bounds_min, domain_boundary_bvh_bounds_max, \
+                domain_boundary_bvh_nodes, domain_boundary_bvh_triangles, \
+                domain_n_boundary_bvh_nodes \
+            }; \
+            Domain d = { \
+                boundary, boundary_bvh, domain_barycentric_coefficients, \
+                domain_bounds_min, domain_bounds_max, \
+                domain_tetrahedron_neighbors, domain_n_tetrahedra \
+            };
+
+        typedef struct {
+            Boundary boundary;
+            BVH boundary_bvh;
+            __global const float4* coefficients;
+            __global const float4* bounds_min;
+            __global const float4* bounds_max;
+            __global const int4* neighbors;
+            uint n_tetrahedra;
+        } Domain;
+
+        bool domain_contains_tetrahedron(Domain d, uint tetrahedron, float3 pos) {
+            const float4 minimum = d.bounds_min[tetrahedron];
+            const float4 maximum = d.bounds_max[tetrahedron];
+            const float tolerance = 1e-4f;
+            if (any(pos < minimum.xyz - tolerance) || any(pos > maximum.xyz + tolerance)) {
+                return false;
+            }
+            for (uint i = 0; i < 4; ++i) {
+                const float4 coefficient = d.coefficients[tetrahedron * 4 + i];
+                const float weight = dot(coefficient.xyz, pos) + coefficient.w;
+                if (weight < -tolerance * length(coefficient.xyz)) return false;
+            }
+            return true;
+        }
+
+        int domain_locate(Domain d, float3 pos, int hint) {
+            if (!all(isfinite(pos))) return -1;
+            if (hint >= 0 && (uint)hint < d.n_tetrahedra &&
+                domain_contains_tetrahedron(d, (uint)hint, pos)) {
+                return hint;
+            }
+            if (hint >= 0 && (uint)hint < d.n_tetrahedra) {
+                const int4 adjacent = d.neighbors[hint];
+                for (uint face = 0; face < 4; ++face) {
+                    const int candidate = adjacent[face];
+                    if (candidate >= 0 &&
+                        domain_contains_tetrahedron(d, (uint)candidate, pos)) {
+                        return candidate;
+                    }
+                }
+            }
+            for (uint i = 0; i < d.n_tetrahedra; ++i) {
+                if ((int)i != hint && domain_contains_tetrahedron(d, i, pos)) {
+                    return (int)i;
+                }
+            }
+            return -1;
+        }
+        """
+
+    def get_args(self, runtime: OpenCLRuntime) -> list[Any]:
+        """Upload tetrahedron geometry and return arguments in kernel order."""
+        bounds_min = np.zeros((self.n_tetrahedra, 4), dtype=clt.float)
+        bounds_max = np.zeros((self.n_tetrahedra, 4), dtype=clt.float)
+        bounds_min[:, :3] = self._bounds_min
+        bounds_max[:, :3] = self._bounds_max
+        return super().get_args(runtime) + [
+            runtime.buffer_from_array(
+                np.asarray(self._barycentric_coefficients, dtype=clt.float),
+                BufferAccess.READ_ONLY,
+            ),
+            runtime.buffer_from_array(bounds_min, BufferAccess.READ_ONLY),
+            runtime.buffer_from_array(bounds_max, BufferAccess.READ_ONLY),
+            runtime.buffer_from_array(
+                np.ascontiguousarray(self.tetrahedron_neighbors, dtype=np.int32),
+                BufferAccess.READ_ONLY,
+            ),
+            clt.uint(self.n_tetrahedra),
+        ]
+
+    def domain_locate(
+        self, points: Points, hints: np.ndarray | None = None
+    ) -> LocateResult:
+        """Return tetrahedron indices for points, checking hints before fallback."""
+        coordinates = np.asarray(points, dtype=np.float64)
+        if coordinates.ndim != 2 or coordinates.shape[1:] != (3,):
+            raise ValueError("points must have shape (n_points, 3).")
+        if hints is None:
+            hint_array = np.full(len(coordinates), -1, dtype=np.int64)
+        else:
+            hint_array = np.asarray(hints)
+            if hint_array.shape != (len(coordinates),):
+                raise ValueError("hints must have shape (n_points,).")
+            if hint_array.dtype.kind not in "iu":
+                raise TypeError("hints must contain integer IDs.")
+            if hint_array.dtype.kind == "u":
+                representable = hint_array <= np.iinfo(np.int64).max
+                normalized = np.full(len(coordinates), -1, dtype=np.int64)
+                normalized[representable] = hint_array[representable].astype(np.int64)
+                hint_array = normalized
+            else:
+                hint_array = hint_array.astype(np.int64, copy=False)
+
+        result = np.full(len(coordinates), -1, dtype=np.int32)
+        finite = np.all(np.isfinite(coordinates), axis=1)
+        for point_id in np.flatnonzero(finite):
+            point = coordinates[point_id]
+            hint = int(hint_array[point_id])
+            if 0 <= hint < self.n_tetrahedra and self._contains_tetrahedron(hint, point):
+                result[point_id] = hint
+                continue
+            if 0 <= hint < self.n_tetrahedra:
+                for candidate in self.tetrahedron_neighbors[hint]:
+                    candidate_id = int(candidate)
+                    if candidate_id >= 0 and self._contains_tetrahedron(
+                        candidate_id, point
+                    ):
+                        result[point_id] = candidate_id
+                        break
+                if result[point_id] >= 0:
+                    continue
+            for tetrahedron in range(self.n_tetrahedra):
+                if tetrahedron != hint and self._contains_tetrahedron(tetrahedron, point):
+                    result[point_id] = tetrahedron
+                    break
+        return result
+
+    def _contains_tetrahedron(self, tetrahedron: int, point: np.ndarray) -> bool:
+        minimum = self._bounds_min[tetrahedron]
+        maximum = self._bounds_max[tetrahedron]
+        tolerance = self.tolerance
+        if np.any(point < minimum - tolerance) or np.any(point > maximum + tolerance):
+            return False
+        coefficients = self._barycentric_coefficients[tetrahedron]
+        weights = coefficients[:, :3] @ point + coefficients[:, 3]
+        limits = -tolerance * np.linalg.norm(coefficients[:, :3], axis=1)
+        return bool(np.all(weights >= limits))
+
+
+def locate(
+    domain: BaseDomain,
+    points: Points,
+    hints: np.ndarray | None = None,
+    runtime: OpenCLRuntime | None = None,
+) -> LocateResult:
+    """Locate points with OpenCL and return domain-specific integer IDs.
+
+    Args:
+        domain: Domain implementation that supplies OpenCL source and arguments.
+        points: Array of world-space points with shape ``(n_points, 3)``.
+        hints: Optional integer IDs, one per point, used as locator hints.
+        runtime: Optional runtime to reuse.
+
+    Returns:
+        Integer IDs with ``-1`` for points outside the domain.
+    """
+
+    points_array = np.asarray(points)
+    if points_array.ndim != 2 or points_array.shape[1:] != (3,):
+        raise ValueError("points must have shape (n_points, 3).")
+
+    # Stop early on empty points array.
+    n_points = points_array.shape[0]
+    if n_points == 0:
+        return np.array([], dtype=np.int32)
+    if hints is None:
+        hint_data = np.full(n_points, -1, dtype=np.int32)
+    else:
+        hint_array = np.asarray(hints)
+        if hint_array.shape != (n_points,):
+            raise ValueError("hints must have shape (n_points,).")
+        if hint_array.dtype.kind not in "iu":
+            raise TypeError("hints must contain integer IDs.")
+        if hint_array.dtype.kind == "u":
+            representable = hint_array <= np.iinfo(np.int32).max
+        else:
+            representable = (
+                (hint_array >= np.iinfo(np.int32).min)
+                & (hint_array <= np.iinfo(np.int32).max)
+            )
+        hint_data = np.full(n_points, -1, dtype=np.int32)
+        hint_data[representable] = hint_array[representable].astype(np.int32)
+    if runtime is None:
+        runtime = OpenCLRuntime()
+
+    # Create the OpenCL program from the domain source.
+    source = domain.get_source() + """
+    __kernel void locate(
+        DOMAIN_ARGS,
+        __global const float4* points,
+        __global const int* hints,
+        uint n_points,
+        __global int* results)
+    {
+        uint gid = get_global_id(0);
+	    if (gid >= n_points) return;
+
+        DOMAIN_BUILD(d)
+        results[gid] = domain_locate(d, points[gid].xyz, hints[gid]);
+    }
+    """
+    
+    # Points are stored in a (n_points, 4) array with the last component set
+    # to 0 to match the OpenCL float4 format.
+    points_data = np.zeros((n_points, 4), dtype=clt.float)
+    points_data[:, :3] = points_array
+    points_buffer = runtime.buffer_from_array(points_data, BufferAccess.READ_ONLY)
+    hints_buffer = runtime.buffer_from_array(hint_data, BufferAccess.READ_ONLY)
+
+    # Prepare the results buffer.
+    result = np.empty(n_points, dtype=np.int32)
+    results_buffer = runtime.allocate_buffer(result.nbytes)
+    args = domain.get_args(runtime) + [
+        points_buffer,
+        hints_buffer,
+        clt.uint(n_points),
+        results_buffer,
+    ]
+
+    # Run and transfer the results back to the host.
+    program = runtime.build_program(source, options=("-I", str(_OPENCL_DIR)))
+    program.locate(runtime.queue, (n_points,), None, *args)
+    runtime.copy_from_buffer(results_buffer, result, is_blocking=True)
+
+    return result
 
 
 def contains(
@@ -435,60 +839,8 @@ def contains(
     points: Points,
     runtime: OpenCLRuntime | None = None,
 ) -> ContainsResult:
-    """Check domain membership for points using an OpenCL kernel.
-
-    Args:
-        domain: Domain implementation that supplies OpenCL source and arguments.
-        points: Array of world-space points with shape ``(n_points, 3)``.
-
-    Returns:
-        Boolean array indicating whether each point is inside the domain.
-    """
-
-    # Stop early on empty points array.
-    n_points = points.shape[0]
-    if n_points == 0:
-        return np.array([], dtype=np.bool_)
-    if runtime is None:
-        runtime = OpenCLRuntime()
-
-    # Create the OpenCL program from the domain source.
-    source = domain.get_source() + """
-    __kernel void contains(
-        DOMAIN_ARGS,
-        __global const float4* points,
-        uint n_points,
-        __global bool* results)
-    {
-        uint gid = get_global_id(0);
-	    if (gid >= n_points) return;
-
-        DOMAIN_BUILD(d)
-        results[gid] = domain_contains(d, points[gid].xyz);
-    }
-    """
-    
-    # Points are stored in a (n_points, 4) array with the last component set
-    # to 0 to match the OpenCL float4 format.
-    points_data = np.zeros((n_points, 4), dtype=clt.float)
-    points_data[:, :3] = points
-    points_buffer = runtime.buffer_from_array(points_data, BufferAccess.READ_ONLY)
-
-    # Prepare the results buffer.
-    result = np.empty(n_points, dtype=np.bool_)
-    results_buffer = runtime.allocate_buffer(result.nbytes)
-    args = domain.get_args(runtime) + [
-        points_buffer,
-        clt.uint(n_points),
-        results_buffer,
-    ]
-
-    # Run and transfer the results back to the host.
-    program = runtime.build_program(source, options=("-I", str(_OPENCL_DIR)))
-    program.contains(runtime.queue, (n_points,), None, *args)
-    runtime.copy_from_buffer(results_buffer, result, is_blocking=True)
-
-    return result
+    """Check domain membership using the OpenCL integer locator."""
+    return locate(domain, points, runtime=runtime) >= 0
 
 
 def seed(

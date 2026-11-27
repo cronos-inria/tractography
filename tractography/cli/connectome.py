@@ -38,11 +38,7 @@ def main(
 ) -> None:
     """Load file inputs, call :func:`tractography.connectome`, and save output."""
     field = cast(Nifti1Image, nib.loadsave.load(field_path))
-    domain = (
-        cast(Nifti1Image, nib.loadsave.load(domain_path))
-        if domain_path is not None
-        else None
-    )
+    domain = cli_utils.load_domain(domain_path)
     segmentation = (
         cast(Nifti1Image, nib.loadsave.load(segmentation_path))
         if segmentation_path is not None

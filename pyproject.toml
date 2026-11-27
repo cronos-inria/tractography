@@ -29,6 +29,7 @@ dependencies = [
     "siphash24~=1.7",
     "nimesh@git+https://gitlab.inria.fr/cronos/software/nimesh",
 	"trimesh>=4.7",
+    "meshio>=5.3",
     "platformdirs>=4.0",
     "trx-python>=0.6"
 ]

@@ -31,7 +31,7 @@ class TestTractogram:
 
         tractogram_path = tmp_path / "cross-streamlines.tck"
         tg.cli.tractogram.main(
-            fod_path, seeds_path, tractogram_path,
+            fod_path, tractogram_path, seeds_path=seeds_path,
             batch_size=1000,
         )
 
@@ -63,8 +63,8 @@ def test_main_delegates_to_public_tractogram(monkeypatch, tmp_path):
 
     tg.cli.tractogram.main(
         field_path,
-        seeds_path,
         output_path,
+        seeds_path=seeds_path,
         domain_path=domain_path,
         save_at=0.5,
         maximum_streamline_length=12.0,
@@ -95,7 +95,8 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
 
     args = tractography.cli.parse_arguments(
         [
-            "tractogram", str(field_path), str(seeds_path), str(output_path),
+            "tractogram", str(field_path), str(output_path), "--seeds",
+            str(seeds_path),
             "--domain", str(domain_path), "--save-at", "0.5",
             "--maximum-streamline-length", "25",
             "--minimum-streamline-length", "1.5", "--batch-size", "17",
@@ -115,11 +116,90 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
     )
 
     defaults = tractography.cli.parse_arguments(
-        ["tractogram", str(field_path), str(seeds_path), str(output_path)]
+        ["tractogram", str(field_path), str(output_path)]
     )
     assert defaults.domain_path is None
+    assert defaults.seeds_path is None
     assert defaults.batch_size == 50_000
     assert defaults.save_at == 1.0
+
+    omitted_seeds = tractography.cli.parse_arguments(
+        ["tractogram", str(field_path), str(output_path)]
+    )
+    assert omitted_seeds.seeds_path is None
+    assert omitted_seeds.tractogram_path == output_path
+
+    seed_count = tractography.cli.parse_arguments(
+        ["tractogram", str(field_path), str(output_path), "--seeds", "250"]
+    )
+    assert seed_count.seeds_path == 250
+    assert seed_count.tractogram_path == output_path
+
+    seed_file = tractography.cli.parse_arguments(
+        ["tractogram", str(field_path), str(output_path), "--seeds", str(seeds_path)]
+    )
+    assert seed_file.seeds_path == seeds_path
+
+
+def test_main_generates_requested_boundary_seeds(monkeypatch, tmp_path):
+    field_path = tmp_path / "field.nii.gz"
+    output_path = tmp_path / "tracks.tck"
+    field = nib.Nifti1Image(np.ones((2, 2, 2, 45), dtype=np.float32), np.eye(4))
+    domain = object()
+    algorithm = object()
+    seeds = np.zeros((3, 8), dtype=np.float32)
+    monkeypatch.setattr(tg.cli.tractogram.nib.loadsave, "load", lambda _path: field)
+    monkeypatch.setattr(tg.cli.tractogram.cli_utils, "load_domain", lambda _path: None)
+    monkeypatch.setattr(
+        tg.cli.tractogram.cli_utils,
+        "make_tracking_algorithm",
+        lambda *_args: algorithm,
+    )
+    tracking_components = MagicMock(return_value=(algorithm, domain, object()))
+    monkeypatch.setattr(tg, "_tracking_components", tracking_components)
+    generate_seeds = MagicMock(return_value=seeds)
+    monkeypatch.setattr(tg.domain, "seed", generate_seeds)
+    monkeypatch.setattr(tg, "tractogram", MagicMock())
+    monkeypatch.setattr(
+        tg.cli.tractogram.nib.streamlines.tck.TckFile, "save", MagicMock()
+    )
+
+    tg.cli.tractogram.main(field_path, output_path, seeds_path=3)
+
+    tracking_components.assert_called_once_with(
+        field, algorithm, domain_image=None
+    )
+    generate_seeds.assert_called_once_with(domain, 3)
+    tg.tractogram.assert_called_once()
+
+
+def test_main_uses_default_boundary_seed_count(monkeypatch, tmp_path):
+    field_path = tmp_path / "field.nii.gz"
+    output_path = tmp_path / "tracks.tck"
+    field = nib.Nifti1Image(np.ones((2, 2, 2, 45), dtype=np.float32), np.eye(4))
+    domain = object()
+    monkeypatch.setattr(tg.cli.tractogram.nib.loadsave, "load", lambda _path: field)
+    monkeypatch.setattr(tg.cli.tractogram.cli_utils, "load_domain", lambda _path: None)
+    monkeypatch.setattr(
+        tg.cli.tractogram.cli_utils,
+        "make_tracking_algorithm",
+        lambda *_args: object(),
+    )
+    monkeypatch.setattr(
+        tg,
+        "_tracking_components",
+        lambda *_args, **_kwargs: (None, domain, None),
+    )
+    generate_seeds = MagicMock(return_value=np.empty((0, 8), dtype=np.float32))
+    monkeypatch.setattr(tg.domain, "seed", generate_seeds)
+    monkeypatch.setattr(tg, "tractogram", MagicMock())
+    monkeypatch.setattr(
+        tg.cli.tractogram.nib.streamlines.tck.TckFile, "save", MagicMock()
+    )
+
+    tg.cli.tractogram.main(field_path, output_path)
+
+    generate_seeds.assert_called_once_with(domain, 1_000_000)
 
 
 def test_trx_output_is_written_incrementally(monkeypatch, tmp_path):

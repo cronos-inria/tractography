@@ -3,6 +3,7 @@ from unittest.mock import patch
 import nibabel as nib
 import numpy as np
 import pytest
+from nibabel.freesurfer.mghformat import MGHImage
 from scipy.sparse import csr_matrix
 from scipy.spatial import cKDTree
 
@@ -44,6 +45,37 @@ class TestTOD:
         )
         assert result.shape == fod.shape[:3] + (45,)
 
+    def test_tod_accepts_spatialimage_domain_with_custom_field(self):
+        class CustomField(tg.field.BaseField):
+            def __init__(self):
+                super().__init__(15)
+
+            def get_source(self):
+                return ""
+
+            def get_args(self, runtime):
+                return []
+
+            def evaluate(self, points):
+                return None
+
+        spatial_domain = MGHImage(np.ones((2, 2, 2), dtype=np.uint8), np.eye(4))
+        result_image = nib.Nifti1Image(
+            np.zeros((2, 2, 2, 45), dtype=np.float32), np.eye(4)
+        )
+        algorithm = tg.algorithm.Transport(
+            tg.local.RealSymmetricSphericalHarmonics(15)
+        )
+
+        with patch.object(tg.tracking, "tod", return_value=result_image) as run_tod:
+            result = tg.tod(
+                CustomField(), domain=spatial_domain, algorithm=algorithm, n_seeds=1
+            )
+
+        assert result is result_image
+        assert isinstance(run_tod.call_args.args[1], tg.domain_module.Image)
+        np.testing.assert_array_equal(run_tod.call_args.args[1].values, 1)
+
 
 
 class TestTractography:
@@ -82,6 +114,23 @@ class TestTractography:
             maximum_streamline_length=2.0,
         )
         assert len(result) == 8
+
+    def test_tractogram_accepts_spatialimage_domain(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 45), dtype=np.float32), np.eye(4))
+        spatial_domain = MGHImage(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
+        seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
+        algorithm = tg.algorithm.Transport(
+            tg.local.RealSymmetricSphericalHarmonics(45)
+        )
+
+        empty_tractogram = nib.streamlines.Tractogram([])
+        with patch.object(
+            tg.tracking, "tractogram", return_value=empty_tractogram
+        ) as run_tracking:
+            tg.tractogram(field, seeds, spatial_domain, algorithm)
+
+        assert isinstance(run_tracking.call_args.args[1], tg.domain_module.Image)
+        np.testing.assert_array_equal(run_tracking.call_args.args[1].values, 1)
 
     def test_simple(self):
         """Test the simplest use case"""
@@ -126,6 +175,22 @@ class TestConnectome:
         assert matrix[0, 1] == 1.0
         assert matrix[1, 0] == 0.0
         np.testing.assert_array_equal(labels, np.arange(n_vertices))
+
+    def test_connectome_accepts_spatialimage_domain(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+        spatial_domain = MGHImage(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
+        algorithm = tg.algorithm.Transport(tg.local.DiffusionTensorImaging())
+
+        def fake_connectome(_algorithm, domain, *_args, **_kwargs):
+            n_vertices = len(domain.boundary.vertices)
+            return csr_matrix((n_vertices, n_vertices), dtype=np.float32)
+
+        with patch.object(
+            tg.tracking, "connectome", side_effect=fake_connectome
+        ) as run_connectome:
+            tg.connectome(field, n_seeds=1, domain=spatial_domain, algorithm=algorithm)
+
+        assert isinstance(run_connectome.call_args.args[1], tg.domain_module.Image)
 
     def test_segmentation_aggregation_preserves_directionality(self):
         fod = nib.Nifti1Image(np.ones((2, 1, 1, 6), dtype=np.float32), np.eye(4))

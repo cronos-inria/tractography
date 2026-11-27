@@ -1,9 +1,15 @@
 import argparse
 from pathlib import Path
+from typing import TypeAlias
 
+import nibabel as nib
 from nibabel.nifti1 import Nifti1Image
+from nibabel.spatialimages import SpatialImage
+import numpy as np
 
 import tractography as tg
+
+DomainInput: TypeAlias = Nifti1Image | tg.domain_module.BaseDomain
 
 _N_SEEDS = 1000000
 
@@ -25,13 +31,59 @@ def add_n_seeds_argument(parser: argparse.ArgumentParser):
 
 
 def add_domain_argument(parser: argparse.ArgumentParser):
-    """Add an optional domain-image argument."""
+    """Add an optional NIfTI/MGZ image or VTU tetrahedral-domain argument."""
     parser.add_argument(
         "--domain",
         dest="domain_path",
         type=Path,
-        help="optional 3D domain image; defaults to nonzero field voxels",
+        help=(
+            "optional 3D NIfTI/MGZ domain image or .vtu tetrahedral mesh; "
+            "defaults to nonzero field voxels"
+        ),
     )
+
+
+def load_domain(domain_path: Path | None) -> DomainInput | None:
+    """Load a domain image or a tetrahedral mesh from a CLI path."""
+    if domain_path is None:
+        return None
+    if domain_path.suffix.lower() == ".mgz":
+        domain_image = nib.loadsave.load(domain_path)
+        if not isinstance(domain_image, SpatialImage):
+            raise TypeError("MGZ domain must be a spatial image.")
+        if domain_image.ndim != 3:
+            raise ValueError("MGZ domain image must be three-dimensional.")
+        return tg.domain_module.Image(domain_image)
+    if domain_path.suffix.lower() != ".vtu":
+        domain = nib.loadsave.load(domain_path)
+        if not isinstance(domain, Nifti1Image):
+            raise TypeError("Domain image must be a NIfTI image or an MGZ image.")
+        return domain
+
+    import meshio
+
+    mesh = meshio.read(domain_path)
+    tetrahedra = mesh.cells_dict.get("tetra")
+    nonempty_cell_blocks = [
+        cell_block
+        for cell_block in mesh.cells
+        if len(cell_block.data) > 0
+    ]
+    unsupported_types = {
+        cell_block.type
+        for cell_block in nonempty_cell_blocks
+        if cell_block.dim == 3 and cell_block.type != "tetra"
+    }
+    if unsupported_types:
+        names = ", ".join(sorted(unsupported_types))
+        raise ValueError(
+            "VTU domain cannot contain non-tetrahedral volume cells; "
+            f"unsupported cell types: {names}."
+        )
+    if tetrahedra is None or len(tetrahedra) == 0:
+        raise ValueError("VTU domain does not contain any tetrahedra.")
+
+    return tg.domain_module.Tetrahedral(mesh.points[:, :3], tetrahedra)
 
 
 def make_tracking_algorithm(

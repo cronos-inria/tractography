@@ -6,9 +6,11 @@ Domains define where tractography is allowed to proceed.
 
 ## Domain interface
 
-A domain implementation provides `get_source()` and `get_args(runtime)` to make its membership test available to an OpenCL kernel, and `contains(points)` to check points against the domain.
-The module-level `tg.domain.contains(domain, points)` runs the domain's OpenCL membership test and can be used with any implementation that provides the required OpenCL source and arguments.
-The point-query interface takes world-space coordinates with shape `(n_points, 3)` and returns one Boolean result per input point.
+A domain implementation provides `get_source()` and `get_args(runtime)` to make its locator available to an OpenCL kernel, and `domain_locate(points, hints=None)` to identify points on the CPU.
+The locator takes world-space coordinates with shape `(n_points, 3)` and returns one integer ID per point, using `-1` for points outside the domain.
+IDs are domain-specific and may be passed back as `hints` for a subsequent query.
+`tg.domain.locate(domain, points, hints=None)` runs the same query on OpenCL, and `tg.domain.contains(domain, points)` remains the Boolean OpenCL convenience function.
+The instance method `domain.contains(points)` derives its Boolean results from `domain_locate(points) >= 0`.
 
 Domains also provide a boundary mesh to `BaseDomain`. The shared boundary sampler chooses triangles proportional to surface area, samples uniformly within each selected triangle, and points seed orientations inward. Boundary triangle winding must therefore produce outward-facing normals.
 Use `tg.domain.seed(domain, n_seeds, rng_seed=None)` to generate an `(n_seeds, 8)` float32 array from that boundary.
@@ -16,3 +18,19 @@ Sampling runs on OpenCL and creates a runtime when one is not supplied. Pass `ru
 The optional `rng_seed` makes the sample reproducible, and a count of zero returns an empty array with shape `(0, 8)`.
 
 For an example using marching cubes to construct the image boundary, see [Image Domains](image-domains.md).
+
+## Tetrahedral domains
+
+`tg.domain.Tetrahedral(vertices, tetrahedra)` defines a domain from NumPy arrays of world-space vertices with shape `(n_vertices, 3)` and integer connectivity with shape `(n_tetrahedra, 4)`.
+The constructor validates finite coordinates, indices, distinct vertices per cell, non-degenerate tetrahedra, duplicate cells, and faces shared by no more than two tetrahedra.
+It does not tetrahedralize input points or resolve overlapping or non-conforming cells. Supply a conforming mesh whose tetrahedra do not overlap except at shared faces, edges, or vertices.
+
+Location uses barycentric coordinates and returns the matching tetrahedron index.
+A previously returned ID can be supplied as a hint, which is tested first, followed by tetrahedra sharing one of its faces, before a linear search of the mesh.
+The face-neighbor checks accelerate local movement through a conforming mesh, while the linear fallback preserves correctness for longer steps and points that cross multiple cells.
+Outside points also require a linear search, so queries outside a large mesh can be comparatively expensive.
+The CPU and OpenCL implementations accept points within an absolute world-space distance of `1e-4` from a tetrahedron face, including points on its surface.
+
+The domain boundary is extracted from faces belonging to one tetrahedron. Faces shared by two tetrahedra are omitted.
+Each retained face is oriented away from its owning tetrahedron, which points exterior normals outward and cavity normals into the cavity.
+The resulting boundary is used for surface sampling and tracking endpoint intersections.

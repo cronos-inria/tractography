@@ -1,5 +1,6 @@
 """File-based entry point for tractogram generation."""
 
+import argparse
 from pathlib import Path
 from typing import Any, cast
 
@@ -17,9 +18,11 @@ _SAVE_AT = 1.0
 _MAXIMUM_STREAMLINE_LENGTH = 300.0
 _MINIMUM_STREAMLINE_LENGTH = 0.0
 _BATCH_SIZE = 50_000
+_N_SEEDS = 1_000_000
 
 _DESCRIPTION = """
-Generate streamlines from a local-model image and a seed file. TRX output is
+Generate streamlines from a local-model image and optional seed input. The seed
+input can be a seed file or a count of boundary seeds to generate. TRX output is
 written incrementally in batches.
 """
 _HELP = "perform diffusion MRI tractography"
@@ -27,8 +30,8 @@ _HELP = "perform diffusion MRI tractography"
 
 def main(
     field_path: Path,
-    seeds_path: Path,
     tractogram_path: Path,
+    seeds_path: Path | int | None = None,
     domain_path: Path | None = None,
     algorithm: tg.algorithm.Algorithm = _ALGORITHM,
     save_at: float = _SAVE_AT,
@@ -43,13 +46,18 @@ def main(
     tractogram result.
     """
     field = cast(Nifti1Image, nib.loadsave.load(field_path))
-    seeds = tg.seeds.load(seeds_path)
-    domain = (
-        cast(Nifti1Image, nib.loadsave.load(domain_path))
-        if domain_path is not None
-        else None
-    )
+    domain = cli_utils.load_domain(domain_path)
     tracking_algorithm = cli_utils.make_tracking_algorithm(field, algorithm)
+    if seeds_path is None or isinstance(seeds_path, int):
+        n_seeds = _N_SEEDS if seeds_path is None else seeds_path
+        if n_seeds < 0:
+            raise ValueError("The number of seeds must be non-negative.")
+        tracking_domain = tg._tracking_components(
+            field, tracking_algorithm, domain_image=domain
+        )[1]
+        seeds = tg.domain_module.seed(tracking_domain, n_seeds)
+    else:
+        seeds = tg.seeds.load(seeds_path)
 
     if tractogram_path.suffix.lower() == ".trx":
         _write_trx_batches(
@@ -80,7 +88,7 @@ def main(
 
 def _write_trx_batches(
     field: Nifti1Image,
-    domain_image: Nifti1Image | None,
+    domain_image: cli_utils.DomainInput | None,
     seeds: np.ndarray,
     tracking_algorithm: tg.BaseAlgorithm,
     output_path: Path,
@@ -145,7 +153,17 @@ def add_parser(subparsers):
         "tractogram", description=_DESCRIPTION, help=_HELP
     )
     parser.add_argument("field_path", type=Path, help="4D local-model NIfTI image")
-    parser.add_argument("seeds_path", type=Path, help="seed file")
+    parser.add_argument(
+        "--seeds",
+        dest="seeds_path",
+        type=_parse_seed_input,
+        default=None,
+        metavar="PATH|COUNT",
+        help=(
+            "seed file path or integer seed count sampled from the domain "
+            f"boundary (default: {_N_SEEDS} when omitted)"
+        ),
+    )
     parser.add_argument(
         "tractogram_path", type=Path, help="output tractogram (.tck or .trx)"
     )
@@ -181,3 +199,14 @@ def add_parser(subparsers):
     )
     parser.set_defaults(func=main)
     return parser
+
+
+def _parse_seed_input(value: str) -> Path | int:
+    """Interpret an integer seed argument as a count and other values as paths."""
+    try:
+        n_seeds = int(value)
+    except ValueError:
+        return Path(value)
+    if n_seeds < 0:
+        raise argparse.ArgumentTypeError("seed count must be non-negative")
+    return n_seeds
