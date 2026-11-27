@@ -118,12 +118,12 @@ def tractogram(
         size_t n = 1;
         float time = 0;
         float tmp[$N_PARAMETERS];
+        int domain_hint = -1;
         while (n < $N_STEPS) {
 
             // Check if we are still in the domain.
-            if (!domain_contains(domain, point.xyz)) {
-                break;
-            }
+            domain_hint = domain_locate(domain, point.xyz, domain_hint);
+            if (domain_hint < 0) break;
 
             // Evaluate the field at the current point. If it fails, stop the
             // streamline.
@@ -285,9 +285,11 @@ def tod(
         float ylm_dt[45];
         float voxel_coefficients[45] = {0.0f};
         int3 previous_index = (int3)(-1, -1, -1);
+        int domain_hint = -1;
 
         for (uint step = 0; step < $N_STEPS; ++step) {
-            if (!domain_contains(domain, point)) break;
+            domain_hint = domain_locate(domain, point, domain_hint);
+            if (domain_hint < 0) break;
             if (!field_evaluate(field, point, local_model)) break;
 
             // Deposit the current direction in the output voxel, if the
@@ -396,10 +398,11 @@ def connectome(
 ) -> csr_matrix:
     """Estimate an asymmetric, piecewise-linear boundary connectome.
 
-    Each kernel work-item samples a seed on a boundary triangle and checks
-    ``domain_contains`` at the start of each tracking iteration. When tracking
+    Each kernel work-item samples a seed on a boundary triangle and calls
+    ``domain_locate`` at the start of each tracking iteration, reusing the
+    previous tetrahedron or voxel ID as a hint. When tracking
     stops for any reason, its final segment is tested against the boundary BVH.
-    ``domain_contains`` is authoritative for domain membership, but a boundary
+    ``domain_locate`` is authoritative for domain membership, but a boundary
     hit is accepted independently of whether that final point is in-domain.
     The kernel deposits the outer product of the start and boundary-hit
     barycentric weights onto the triangle vertices. Tracks with no boundary
@@ -504,10 +507,12 @@ def connectome(
         float3 hit_barycentric = (float3)(0.0f);
         float3 previous_point = point;
         uint tracked_steps = 0;
+        int domain_hint = -1;
         for (uint step = 0; step < $N_STEPS; ++step) {
             // Check before evaluating or updating. If this is outside, the
             // previous/current pair is the segment that crossed the domain.
-            if (!domain_contains(domain, point)) break;
+            domain_hint = domain_locate(domain, point, domain_hint);
+            if (domain_hint < 0) break;
             if (!field_evaluate(field, point, local_model)) break;
 
             orientation = algorithm_update_orientation(

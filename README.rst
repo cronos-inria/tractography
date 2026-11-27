@@ -54,13 +54,29 @@ A simple streamline generation pipeline follows these steps:
 3. run the tractography algorithm to generate streamlines.
 
 This package supports steps 2 and 3, step 1 has to be performed with other software.
+The tractogram command can load a seed file or generate seeds directly from the
+tracking-domain boundary.
 
-For example, to perform tractography using the transport (deterministic) algorithm, the commands are
+For example, to generate seeds separately and then run tractography with the
+transport (deterministic) algorithm, use:
 
 .. code-block:: bash
 
    tractography seeds from-fod path-to-fod.nii.gz 100000 seeds.txt
-   tractography tractogram transport path-to-fod.nii.gz seeds.txt tractogram.tck
+   tractography tractogram path-to-fod.nii.gz tractogram.tck --seeds seeds.txt --algorithm transport
+   tractography tractogram path-to-fod.nii.gz tractogram.tck --seeds 100000 --algorithm transport
+   tractography tractogram path-to-fod.nii.gz tractogram-default.tck --algorithm transport
+
+The seed input is optional. Supplying an integer generates that number of
+boundary seeds, while omitting it generates 1,000,000 boundary seeds. The
+``seeds from-fod`` command remains available when seeds should be generated and
+saved separately.
+
+An optional ``--domain`` can supply a 3D NIfTI or MGZ mask, or a VTU file containing
+linear tetrahedra. For example, ``tractography tractogram
+path-to-fod.nii.gz tractogram.tck --seeds seeds.txt --domain mesh.vtu`` uses the
+tetrahedral mesh as the tracking domain. VTU meshes are read with meshio; the
+domain boundary is derived from the tetrahedron connectivity.
 
 Python
 ^^^^^^

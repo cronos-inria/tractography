@@ -7,6 +7,7 @@ from .algorithm import BaseAlgorithm
 
 from nibabel.affines import apply_affine
 from nibabel.nifti1 import Nifti1Image
+from nibabel.spatialimages import SpatialImage
 from nibabel.streamlines.tractogram import Tractogram
 import numpy as np
 import numpy.typing as npt
@@ -19,7 +20,7 @@ seeds_module = seeds
 def _tracking_components(
     fod: Nifti1Image,
     tracking_algorithm: BaseAlgorithm,
-    domain_image: Nifti1Image | None = None,
+    domain_image: SpatialImage | domain_module.BaseDomain | None = None,
 ):
     """Construct low-level domain and field objects for an algorithm instance."""
     _validate_algorithm(tracking_algorithm)
@@ -29,12 +30,17 @@ def _tracking_components(
             f"{tracking_algorithm.local_model.n_parameters} != {fod.shape[-1]}"
         )
 
-    if domain_image is None:
+    if isinstance(domain_image, domain_module.BaseDomain):
+        tracking_domain = domain_image
+    elif domain_image is None:
         fod_values = np.asanyarray(fod.dataobj)
         mask = np.any(fod_values != 0, axis=-1).astype(np.uint8)
         domain_image = Nifti1Image(mask, fod.affine)
+        tracking_domain = domain_module.Image(domain_image)
+    else:
+        tracking_domain = domain_module.Image(domain_image)
 
-    return tracking_algorithm, domain_module.Image(domain_image), field_module.Image(fod)
+    return tracking_algorithm, tracking_domain, field_module.Image(fod)
 
 
 def _validate_algorithm(tracking_algorithm: BaseAlgorithm) -> None:
@@ -45,7 +51,7 @@ def _validate_algorithm(tracking_algorithm: BaseAlgorithm) -> None:
 def connectome(
     field: Nifti1Image | field_module.BaseField,
     n_seeds: int = 1000000,
-    domain: domain_module.BaseDomain | Nifti1Image | None = None,
+    domain: domain_module.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
     segmentation: Nifti1Image | None = None,
     *,
@@ -71,7 +77,8 @@ def connectome(
         field: A supported 4D NIfTI image or a prepared spatial field.
         n_seeds: Number of tracks to launch from the FOD-domain boundary.
         domain: Optional tracking domain, either a domain object or a 3D
-            NIfTI image. If omitted, nonzero image-field voxels are used.
+            NiBabel ``SpatialImage``. If omitted, nonzero image-field voxels
+            are used.
         algorithm: Orientation-update algorithm. Defaults to transport using
             the local model inferred from the field's parameter count.
         segmentation: Optional 3D image of positive integer region labels.
@@ -149,10 +156,10 @@ def connectome(
         )
 
     if domain is not None and not isinstance(
-        domain, (Nifti1Image, domain_module.BaseDomain)
+        domain, (SpatialImage, domain_module.BaseDomain)
     ):
-        raise TypeError("domain must be a BaseDomain, Nifti1Image, or None.")
-    if isinstance(domain, Nifti1Image):
+        raise TypeError("domain must be a BaseDomain, SpatialImage, or None.")
+    if isinstance(domain, SpatialImage):
         tracking_domain = domain_module.Image(domain)
     elif domain is not None:
         tracking_domain = domain
@@ -217,7 +224,7 @@ def connectome(
 def tod(
     field: Nifti1Image | field_module.BaseField,
     n_seeds: int = 1000000,
-    domain: domain_module.BaseDomain | Nifti1Image | None = None,
+    domain: domain_module.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
     *,
     maximum_streamline_length: float = 300.0,
@@ -237,7 +244,8 @@ def tod(
         field: A supported 4D NIfTI image or a prepared spatial field.
         n_seeds: Number of boundary-seeded tracks.
         domain: Optional tracking domain, either a domain object or a 3D
-            NIfTI image. If omitted, nonzero image-field voxels are used.
+            NiBabel ``SpatialImage``. If omitted, nonzero image-field voxels
+            are used.
         algorithm: Orientation-update algorithm. Defaults to transport using
             the local model inferred from the field's parameter count.
         maximum_streamline_length: Maximum propagation distance.
@@ -306,17 +314,19 @@ def tod(
         )
 
     if domain is not None and not isinstance(
-        domain, (Nifti1Image, domain_module.BaseDomain)
+        domain, (SpatialImage, domain_module.BaseDomain)
     ):
-        raise TypeError("domain must be a BaseDomain, Nifti1Image, or None.")
-    if isinstance(domain, Nifti1Image):
+        raise TypeError("domain must be a BaseDomain, SpatialImage, or None.")
+    if isinstance(domain, SpatialImage):
         if domain.ndim != 3:
             raise ValueError("Domain image must be three-dimensional.")
         domain_image = domain
         if grid_shape is None:
             grid_shape = domain.shape
             grid_affine = domain.affine
-            grid_header = domain.header.copy()
+            grid_header = (
+                domain.header.copy() if isinstance(domain, Nifti1Image) else None
+            )
     elif domain is not None:
         tracking_domain = domain
         if grid_shape is None and isinstance(domain, domain_module.Image):
@@ -342,7 +352,7 @@ def tod(
         np.zeros(grid_shape, dtype=np.float32), grid_affine, header=grid_header
     )
 
-    if isinstance(domain, Nifti1Image):
+    if isinstance(domain, SpatialImage):
         if not np.any(np.asanyarray(domain.dataobj) != 0):
             output_header = image_grid.header.copy()
             output_header.set_data_shape(tuple(grid_shape) + (45,))
@@ -369,7 +379,7 @@ def tod(
 def tractogram(
     field: Nifti1Image | field_module.BaseField,
     seeds: npt.NDArray[np.float32] | int,
-    domain: domain_module.BaseDomain | Nifti1Image | None = None,
+    domain: domain_module.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
     *,
     save_at: float = 1.0,
@@ -408,7 +418,8 @@ def tractogram(
         seeds: An ``(n_seeds, 8)`` array of homogeneous seed positions and
             directions, or a non-negative number of boundary seeds to generate.
         domain: Optional tracking domain, either a domain object or a 3D
-            NIfTI image. If omitted, nonzero image-field voxels are used.
+            NiBabel ``SpatialImage``. If omitted, nonzero image-field voxels
+            are used.
         algorithm: Orientation-update algorithm. Defaults to transport using
             the local model inferred from the field's parameter count.
         save_at: Distance interval between saved points, in field coordinates.
@@ -494,13 +505,13 @@ def tractogram(
         raise TypeError("seeds must be a non-negative integer or an (n_seeds, 8) array.")
 
     if domain is not None and not isinstance(
-        domain, (Nifti1Image, domain_module.BaseDomain)
+        domain, (SpatialImage, domain_module.BaseDomain)
     ):
-        raise TypeError("domain must be a BaseDomain, Nifti1Image, or None.")
+        raise TypeError("domain must be a BaseDomain, SpatialImage, or None.")
     if n_seeds == 0:
         return Tractogram([], affine_to_rasmm=np.eye(4))
 
-    if isinstance(domain, Nifti1Image):
+    if isinstance(domain, SpatialImage):
         tracking_domain = domain_module.Image(domain)
     elif domain is not None:
         tracking_domain = domain

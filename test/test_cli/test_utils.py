@@ -1,9 +1,11 @@
+import meshio
 import numpy as np
 import pytest
 from nibabel.nifti1 import Nifti1Image
+from nibabel.freesurfer.mghformat import MGHImage
 
 import tractography as tg
-from tractography.cli.utils import make_tracking_algorithm
+from tractography.cli.utils import load_domain, make_tracking_algorithm
 
 
 @pytest.mark.parametrize(
@@ -24,3 +26,75 @@ def test_make_tracking_algorithm_infers_model_and_constructs_type(
 
     assert isinstance(result, algorithm_type)
     assert isinstance(result.local_model, tg.local.DiffusionTensorImaging)
+
+
+def test_load_domain_reads_vtu_tetrahedral_mesh(tmp_path):
+    vertices = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        ]
+    )
+    path = tmp_path / "domain.vtu"
+    meshio.write(
+        path,
+        meshio.Mesh(
+            vertices,
+            [
+                ("tetra", np.array([[0, 1, 2, 3]])),
+                ("triangle", np.array([[0, 1, 2]])),
+            ],
+        ),
+    )
+
+    domain = load_domain(path)
+
+    assert isinstance(domain, tg.domain_module.Tetrahedral)
+    assert domain.n_tetrahedra == 1
+    np.testing.assert_array_equal(domain.vertices, vertices)
+
+
+def test_load_domain_rejects_non_tetrahedral_vtu(tmp_path):
+    vertices = np.array(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    )
+    path = tmp_path / "surface.vtu"
+    meshio.write(path, meshio.Mesh(vertices, [("triangle", np.array([[0, 1, 2]]))]))
+
+    with pytest.raises(ValueError, match="does not contain any tetrahedra"):
+        load_domain(path)
+
+
+def test_load_domain_rejects_other_volume_cell_types(tmp_path):
+    vertices = np.zeros((8, 3))
+    path = tmp_path / "mixed-volume.vtu"
+    meshio.write(
+        path,
+        meshio.Mesh(vertices, [("hexahedron", np.array([[0, 1, 2, 3, 4, 5, 6, 7]]))]),
+    )
+
+    with pytest.raises(ValueError, match="non-tetrahedral volume cells"):
+        load_domain(path)
+
+
+def test_load_domain_reads_mgz_image(tmp_path):
+    data = np.zeros((2, 3, 4), dtype=np.uint8)
+    data[1, 2, 3] = 1
+    affine = np.array(
+        [
+            [2.0, 0.0, 0.0, 10.0],
+            [0.0, 2.0, 0.0, -4.0],
+            [0.0, 0.0, 2.0, 6.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
+    )
+    path = tmp_path / "domain.mgz"
+    MGHImage(data, affine).to_filename(path)
+
+    domain = load_domain(path)
+
+    assert isinstance(domain, tg.domain_module.Image)
+    np.testing.assert_array_equal(domain.values, data)
+    np.testing.assert_allclose(np.linalg.inv(domain.inverse_affine), affine, atol=1e-5)
