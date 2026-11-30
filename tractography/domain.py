@@ -9,7 +9,7 @@ import pyopencl.cltypes as clt
 import trimesh
 from trimesh import Trimesh
 
-from .acceleration import TriangleBVH
+from .acceleration import TetrahedronBVH, TriangleBVH
 from .opencl import BufferAccess, OpenCLRuntime
 
 type Points = np.ndarray[tuple[int, int], Any]
@@ -507,6 +507,7 @@ class Tetrahedral(BaseDomain):
         )
         self._bounds_min = np.ascontiguousarray(cell_vertices.min(axis=1), dtype=np.float64)
         self._bounds_max = np.ascontiguousarray(cell_vertices.max(axis=1), dtype=np.float64)
+        self._tetrahedron_bvh = TetrahedronBVH(self._bounds_min, self._bounds_max)
 
         boundary = Trimesh(
             vertices=self.vertices,
@@ -517,7 +518,7 @@ class Tetrahedral(BaseDomain):
 
     def get_source(self) -> str:
         """Return OpenCL source for tetrahedron location and boundary sampling."""
-        return super().get_source() + r"""
+        return super().get_source() + self._tetrahedron_bvh.get_source() + r"""
         #define DOMAIN_ARGS \
             __global const float4* domain_boundary_vertices, \
             __global const uint4* domain_boundary_indices, \
@@ -528,7 +529,8 @@ class Tetrahedral(BaseDomain):
             __global const float4* domain_bounds_min, \
             __global const float4* domain_bounds_max, \
             __global const int4* domain_tetrahedron_neighbors, \
-            uint domain_n_tetrahedra
+            uint domain_n_tetrahedra, \
+            TETRAHEDRON_BVH_ARGS
 
         #define DOMAIN_BUILD(d) \
             Boundary boundary = { \
@@ -536,10 +538,12 @@ class Tetrahedral(BaseDomain):
                 domain_boundary_cumulative_areas, domain_n_boundary_triangles \
             }; \
             TRIANGLE_BVH_BUILD(boundary_bvh) \
+            TETRAHEDRON_BVH_BUILD(tetrahedron_bvh) \
             Domain d = { \
                 boundary, boundary_bvh, domain_barycentric_coefficients, \
                 domain_bounds_min, domain_bounds_max, \
-                domain_tetrahedron_neighbors, domain_n_tetrahedra \
+                domain_tetrahedron_neighbors, domain_n_tetrahedra, \
+                tetrahedron_bvh \
             };
 
         typedef struct {
@@ -550,6 +554,7 @@ class Tetrahedral(BaseDomain):
             __global const float4* bounds_max;
             __global const int4* neighbors;
             uint n_tetrahedra;
+            TetrahedronBVH tetrahedron_bvh;
         } Domain;
 
         bool domain_contains_tetrahedron(Domain d, uint tetrahedron, float3 pos) {
@@ -583,12 +588,35 @@ class Tetrahedral(BaseDomain):
                     }
                 }
             }
-            for (uint i = 0; i < d.n_tetrahedra; ++i) {
-                if ((int)i != hint && domain_contains_tetrahedron(d, i, pos)) {
-                    return (int)i;
+            int best = -1;
+            int stack[64];
+            uint stack_size = 1;
+            stack[0] = 0;
+            const float tolerance = 1e-4f;
+            while (stack_size > 0) {
+                const uint node_id = (uint)stack[--stack_size];
+                if (!tetrahedron_bvh_contains_point(
+                        d.tetrahedron_bvh, node_id, pos, tolerance)) {
+                    continue;
+                }
+                const int4 node = d.tetrahedron_bvh.nodes[node_id];
+                if (node.w > 0) {
+                    for (int i = 0; i < node.w; ++i) {
+                        const uint candidate =
+                            d.tetrahedron_bvh.ordered_tetrahedra[node.z + i];
+                        if ((int)candidate != hint &&
+                            (best < 0 || candidate < (uint)best) &&
+                            domain_contains_tetrahedron(d, candidate, pos)) {
+                            best = (int)candidate;
+                        }
+                    }
+                } else {
+                    if (stack_size + 2 > 64) return best;
+                    stack[stack_size++] = node.y;
+                    stack[stack_size++] = node.x;
                 }
             }
-            return -1;
+            return best;
         }
         """
 
@@ -610,7 +638,7 @@ class Tetrahedral(BaseDomain):
                 BufferAccess.READ_ONLY,
             ),
             clt.uint(self.n_tetrahedra),
-        ]
+        ] + self._tetrahedron_bvh.get_args(runtime)
 
     def domain_locate(
         self, points: Points, hints: np.ndarray | None = None

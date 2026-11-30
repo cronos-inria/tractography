@@ -26,9 +26,10 @@ The constructor validates finite coordinates, indices, distinct vertices per cel
 It does not tetrahedralize input points or resolve overlapping or non-conforming cells. Supply a conforming mesh whose tetrahedra do not overlap except at shared faces, edges, or vertices.
 
 Location uses barycentric coordinates and returns the matching tetrahedron index.
-A previously returned ID can be supplied as a hint, which is tested first, followed by tetrahedra sharing one of its faces, before a linear search of the mesh.
-The face-neighbor checks accelerate local movement through a conforming mesh, while the linear fallback preserves correctness for longer steps and points that cross multiple cells.
-Outside points also require a linear search, so queries outside a large mesh can be comparatively expensive.
+A previously returned ID can be supplied as a hint, which is tested first, followed by tetrahedra sharing one of its faces.
+If those checks fail, CPU location searches the mesh linearly, while OpenCL location traverses a bounding-volume hierarchy over tetrahedron bounds.
+The face-neighbor checks accelerate local movement through a conforming mesh, and the fallback handles longer steps and points that cross multiple cells.
+Outside points are rejected after the fallback search, which remains linear on the CPU and uses the hierarchy on OpenCL.
 The CPU and OpenCL implementations accept points within an absolute world-space distance of `1e-4` from a tetrahedron face, including points on its surface.
 
 The domain boundary is extracted from faces belonging to one tetrahedron. Faces shared by two tetrahedra are omitted.
