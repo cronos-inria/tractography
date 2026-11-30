@@ -9,6 +9,7 @@ import pyopencl.cltypes as clt
 import trimesh
 from trimesh import Trimesh
 
+from .acceleration import TriangleBVH
 from .opencl import BufferAccess, OpenCLRuntime
 
 type Points = np.ndarray[tuple[int, int], Any]
@@ -73,57 +74,14 @@ class BaseDomain(ABC):
         self.boundary_cumulative_areas = np.ascontiguousarray(cumulative)
         self.n_boundary_triangles = len(faces)
 
-        # Build a compact binary BVH over the same non-degenerate triangles
-        # used by the boundary sampler. Leaves reference slots in
-        # boundary_indices, not the original mesh face array.
-        triangle_vertices = vertices[faces]
-        triangle_min = triangle_vertices.min(axis=1)
-        triangle_max = triangle_vertices.max(axis=1)
-        centroids = (triangle_min + triangle_max) * 0.5
-        node_min: list[np.ndarray | None] = []
-        node_max: list[np.ndarray | None] = []
-        node_data: list[tuple[int, int, int, int] | None] = []
-        ordered_triangles: list[int] = []
-        leaf_size = 4
-
-        def build_bvh(triangle_ids: np.ndarray) -> int:
-            node_id = len(node_data)
-            node_min.append(None)
-            node_max.append(None)
-            node_data.append(None)
-            bounds_min = triangle_min[triangle_ids].min(axis=0)
-            bounds_max = triangle_max[triangle_ids].max(axis=0)
-
-            if len(triangle_ids) <= leaf_size:
-                start = len(ordered_triangles)
-                ordered_triangles.extend(int(i) for i in triangle_ids)
-                node_data[node_id] = (-1, -1, start, len(triangle_ids))
-            else:
-                axis = int(np.argmax(bounds_max - bounds_min))
-                sorted_ids = triangle_ids[np.argsort(centroids[triangle_ids, axis])]
-                middle = len(sorted_ids) // 2
-                left = build_bvh(sorted_ids[:middle])
-                right = build_bvh(sorted_ids[middle:])
-                node_data[node_id] = (left, right, 0, 0)
-
-            node_min[node_id] = bounds_min
-            node_max[node_id] = bounds_max
-            return node_id
-
-        build_bvh(np.arange(len(faces), dtype=np.int32))
-        self.boundary_bvh_bounds_min = np.zeros((len(node_min), 4), dtype=clt.float)
-        self.boundary_bvh_bounds_max = np.zeros((len(node_max), 4), dtype=clt.float)
-        self.boundary_bvh_bounds_min[:, :3] = np.asarray(node_min)
-        self.boundary_bvh_bounds_max[:, :3] = np.asarray(node_max)
-        self.boundary_bvh_nodes = np.ascontiguousarray(node_data, dtype=clt.int)
-        self.boundary_bvh_triangles = np.ascontiguousarray(ordered_triangles, dtype=clt.uint)
-        self.n_boundary_bvh_nodes = len(node_data)
+        # BVH leaves index the filtered triangle array used by the sampler.
+        self._boundary_bvh = TriangleBVH(vertices, faces)
 
     def get_source(self) -> str:
-        """Return OpenCL definitions for boundary sampling and the BVH type."""
+        """Return OpenCL definitions for boundary sampling and traversal."""
         return r"""
         #include "utils/core.cl"
-        #include "utils/bvh.cl"
+        """ + self._boundary_bvh.get_source() + r"""
 
         typedef struct {
             __global const float4* vertices;
@@ -179,8 +137,7 @@ class BaseDomain(ABC):
 
         Returns:
             Boundary vertices, triangle indices, normalized cumulative areas,
-            triangle count, BVH bounds/nodes/triangle order, and BVH node count
-            in ``DOMAIN_ARGS`` order.
+            triangle count, and BVH data in ``DOMAIN_ARGS`` order.
         """
         return [
             runtime.buffer_from_array(self.boundary_vertices, BufferAccess.READ_ONLY),
@@ -189,18 +146,7 @@ class BaseDomain(ABC):
                 self.boundary_cumulative_areas, BufferAccess.READ_ONLY
             ),
             clt.uint(self.n_boundary_triangles),
-            runtime.buffer_from_array(
-                self.boundary_bvh_bounds_min, BufferAccess.READ_ONLY
-            ),
-            runtime.buffer_from_array(
-                self.boundary_bvh_bounds_max, BufferAccess.READ_ONLY
-            ),
-            runtime.buffer_from_array(self.boundary_bvh_nodes, BufferAccess.READ_ONLY),
-            runtime.buffer_from_array(
-                self.boundary_bvh_triangles, BufferAccess.READ_ONLY
-            ),
-            clt.uint(self.n_boundary_bvh_nodes),
-        ]
+        ] + self._boundary_bvh.get_args(runtime)
 
     @abstractmethod
     def domain_locate(
@@ -329,11 +275,7 @@ class Image(BaseDomain):
             __global const uint4* domain_boundary_indices, \\
             __global const float* domain_boundary_cumulative_areas, \\
             uint domain_n_boundary_triangles, \\
-            __global const float4* domain_boundary_bvh_bounds_min, \\
-            __global const float4* domain_boundary_bvh_bounds_max, \\
-            __global const int4* domain_boundary_bvh_nodes, \\
-            __global const uint* domain_boundary_bvh_triangles, \\
-            uint domain_n_boundary_bvh_nodes, \\
+            TRIANGLE_BVH_ARGS, \
             __global const int* domain_mask, \\
             const uint3 domain_dims, \\
             __global const float4* domain_inverse_affine
@@ -345,15 +287,7 @@ class Image(BaseDomain):
                 domain_boundary_cumulative_areas, \\
                 domain_n_boundary_triangles \\
             }; \\
-            BVH boundary_bvh = { \\
-                domain_boundary_vertices, \\
-                domain_boundary_indices, \\
-                domain_boundary_bvh_bounds_min, \\
-                domain_boundary_bvh_bounds_max, \\
-                domain_boundary_bvh_nodes, \\
-                domain_boundary_bvh_triangles, \\
-                domain_n_boundary_bvh_nodes \\
-            }; \\
+            TRIANGLE_BVH_BUILD(boundary_bvh) \
             Domain d = { \\
                 boundary, boundary_bvh, domain_mask, domain_dims, domain_inverse_affine \\
             };
@@ -589,11 +523,7 @@ class Tetrahedral(BaseDomain):
             __global const uint4* domain_boundary_indices, \
             __global const float* domain_boundary_cumulative_areas, \
             uint domain_n_boundary_triangles, \
-            __global const float4* domain_boundary_bvh_bounds_min, \
-            __global const float4* domain_boundary_bvh_bounds_max, \
-            __global const int4* domain_boundary_bvh_nodes, \
-            __global const uint* domain_boundary_bvh_triangles, \
-            uint domain_n_boundary_bvh_nodes, \
+            TRIANGLE_BVH_ARGS, \
             __global const float4* domain_barycentric_coefficients, \
             __global const float4* domain_bounds_min, \
             __global const float4* domain_bounds_max, \
@@ -605,12 +535,7 @@ class Tetrahedral(BaseDomain):
                 domain_boundary_vertices, domain_boundary_indices, \
                 domain_boundary_cumulative_areas, domain_n_boundary_triangles \
             }; \
-            BVH boundary_bvh = { \
-                domain_boundary_vertices, domain_boundary_indices, \
-                domain_boundary_bvh_bounds_min, domain_boundary_bvh_bounds_max, \
-                domain_boundary_bvh_nodes, domain_boundary_bvh_triangles, \
-                domain_n_boundary_bvh_nodes \
-            }; \
+            TRIANGLE_BVH_BUILD(boundary_bvh) \
             Domain d = { \
                 boundary, boundary_bvh, domain_barycentric_coefficients, \
                 domain_bounds_min, domain_bounds_max, \
