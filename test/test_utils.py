@@ -3,6 +3,16 @@ import numpy as np
 import tractography as tg
 
 
+def _wrap(azimuth: float, colatitude: float) -> tuple[float, float]:
+    """Wrap angles to the valid azimuth and colatitude intervals."""
+    colatitude = np.mod(colatitude, 2 * np.pi)
+    if colatitude >= np.pi:
+        colatitude = np.pi - np.mod(colatitude, np.pi)
+        azimuth += np.pi
+    azimuth = np.mod(azimuth, 2 * np.pi)
+    return azimuth, colatitude
+
+
 def test_normalize_odf_simple():
     """Test the tg.utils.normalize_odf function."""
 
@@ -27,38 +37,38 @@ def test_wrap_angles():
     # Valid angles should not change.
     azimuths = np.linspace(0, 2 * np.pi - 2 * np.pi / 20, 20)
     colatitudes = np.linspace(0, np.pi - np.pi / 20, 20)
-    na, nc = zip(*[tg.utils.wrap(a, c) for a, c in zip(azimuths, colatitudes)])
+    na, nc = zip(*[_wrap(a, c) for a, c in zip(azimuths, colatitudes)])
     np.testing.assert_array_almost_equal(np.array(na), azimuths)
     np.testing.assert_array_almost_equal(np.array(nc), colatitudes)
 
     # Test wrapping in the colatitude.
     tc = colatitudes + 2 * np.pi
-    na, nc = zip(*[tg.utils.wrap(a, c) for a, c in zip(azimuths, tc)])
+    na, nc = zip(*[_wrap(a, c) for a, c in zip(azimuths, tc)])
     np.testing.assert_array_almost_equal(np.array(na), azimuths)
     np.testing.assert_array_almost_equal(np.array(nc), colatitudes)
     tc = colatitudes - 2 * np.pi
-    na, nc = zip(*[tg.utils.wrap(a, c) for a, c in zip(azimuths, tc)])
+    na, nc = zip(*[_wrap(a, c) for a, c in zip(azimuths, tc)])
     np.testing.assert_array_almost_equal(np.array(na), azimuths)
     np.testing.assert_array_almost_equal(np.array(nc), colatitudes)
 
     # Test wrapping in the azimuth.
     ta = azimuths + 2 * np.pi
-    na, nc = zip(*[tg.utils.wrap(a, c) for a, c in zip(ta, colatitudes)])
+    na, nc = zip(*[_wrap(a, c) for a, c in zip(ta, colatitudes)])
     np.testing.assert_array_almost_equal(np.array(na), azimuths)
     np.testing.assert_array_almost_equal(np.array(nc), colatitudes)
     ta = azimuths - 2 * np.pi
-    na, nc = zip(*[tg.utils.wrap(a, c) for a, c in zip(ta, colatitudes)])
+    na, nc = zip(*[_wrap(a, c) for a, c in zip(ta, colatitudes)])
     np.testing.assert_array_almost_equal(np.array(na), azimuths)
     np.testing.assert_array_almost_equal(np.array(nc), colatitudes)
 
     # Test wrapping both angles.
     ta = azimuths - 2 * np.pi
     tc = colatitudes + 2 * np.pi
-    na, nc = zip(*[tg.utils.wrap(a, c) for a, c in zip(ta, tc)])
+    na, nc = zip(*[_wrap(a, c) for a, c in zip(ta, tc)])
     np.testing.assert_array_almost_equal(np.array(na), azimuths)
     np.testing.assert_array_almost_equal(np.array(nc), colatitudes)
     ta = azimuths + 2 * np.pi
     tc = colatitudes - 2 * np.pi
-    na, nc = zip(*[tg.utils.wrap(a, c) for a, c in zip(ta, tc)])
+    na, nc = zip(*[_wrap(a, c) for a, c in zip(ta, tc)])
     np.testing.assert_array_almost_equal(np.array(na), azimuths)
     np.testing.assert_array_almost_equal(np.array(nc), colatitudes)

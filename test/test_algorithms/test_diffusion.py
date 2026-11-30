@@ -28,7 +28,7 @@ class TestExactSolutions:
         theta_0 = 0.12
         phi_0 = 0.5
         seed_position = np.asarray([10.0, 10.0, 10.0])
-        orientation = np.asarray(tg.core.sph2cart(phi_0, theta_0, 1.0))
+        orientation = np.asarray(tg.utils.sph2cart(phi_0, theta_0, 1.0))
         seeds = np.array(
             [[*seed_position, 1.0, *orientation, 0.0]], dtype=np.float32
         )

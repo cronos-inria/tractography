@@ -67,11 +67,11 @@ class TestSpharm:
     def test_ishtmtx_antipodal_symmetry(self):
 
         n = 20
-        directions = tg.core.fibonacci_sphere(n)
-        azimuths, colatitudes, _ = tg.core.cart2sph(*directions.T)
+        directions = tg.utils.fibonacci_sphere(n)
+        azimuths, colatitudes, _ = tg.utils.cart2sph(*directions.T)
 
         antipodal_directions = -directions
-        antipodal_azimuths, antipodal_colatitudes, _ = tg.core.cart2sph(
+        antipodal_azimuths, antipodal_colatitudes, _ = tg.utils.cart2sph(
             *antipodal_directions.T
         )
 
@@ -132,7 +132,7 @@ class TestSpharm:
         n = 100
         azimuths = np.linspace(0, 2 * np.pi - 2 * np.pi / n, n).astype(np.float32)
         colatitudes = np.linspace(0, np.pi - np.pi / n, n).astype(np.float32)
-        values = tg.core.ishtmtx(azimuths, colatitudes, 45)[0].astype(np.float32)
+        values = tg.utils.ishtmtx(azimuths, colatitudes, 45)[0].astype(np.float32)
 
         azimuths_buffer = self.runtime.buffer_from_array(
             azimuths, BufferAccess.READ_ONLY
@@ -165,7 +165,7 @@ class TestSpharm:
         n = 100
         azimuths = np.linspace(0, 2 * np.pi - 2 * np.pi / n, n).astype(np.float32)
         colatitudes = np.linspace(0, np.pi - np.pi / n, n).astype(np.float32)
-        values = tg.core.ishtmtx(azimuths, colatitudes, 45)[1][0].astype(np.float32)
+        values = tg.utils.ishtmtx(azimuths, colatitudes, 45)[1][0].astype(np.float32)
 
         azimuths_buffer = self.runtime.buffer_from_array(
             azimuths, BufferAccess.READ_ONLY
@@ -198,7 +198,7 @@ class TestSpharm:
         n = 100
         azimuths = np.linspace(0, 2 * np.pi - 2 * np.pi / n, n).astype(np.float32)
         colatitudes = np.linspace(0, np.pi - np.pi / n, n).astype(np.float32)
-        values = tg.core.ishtmtx(azimuths, colatitudes, 45)[1][1].astype(np.float32)
+        values = tg.utils.ishtmtx(azimuths, colatitudes, 45)[1][1].astype(np.float32)
 
         azimuths_buffer = self.runtime.buffer_from_array(
             azimuths, BufferAccess.READ_ONLY

@@ -134,8 +134,8 @@ class TestOpenCLFromFOD:
 
     @staticmethod
     def _sh_probabilities(coefficients, directions):
-        azimuths, colatitudes, _ = tg.core.cart2sph(*directions.T)
-        ishtmtx, _ = tg.core.ishtmtx(azimuths, colatitudes, 45)
+        azimuths, colatitudes, _ = tg.utils.cart2sph(*directions.T)
+        ishtmtx, _ = tg.utils.ishtmtx(azimuths, colatitudes, 45)
         values = np.dot(ishtmtx, coefficients)
 
         scaled = 100.0 * values
@@ -163,7 +163,7 @@ class TestOpenCLFromFOD:
     def test_orientation_distribution_matches_sh_fod(self):
         n_seeds = 60000
         runtime = OpenCLRuntime()
-        directions = tg.core.fibonacci_sphere(1000)
+        directions = tg.utils.fibonacci_sphere(1000)
 
         sh_fod, _, _ = test.data.cross()
         coefficients = sh_fod.get_fdata()[5, 1, 0]
@@ -189,7 +189,7 @@ class TestOpenCLFromFOD:
     def test_orientation_distribution_matches_dti_fod(self):
         n_seeds = 60000
         runtime = OpenCLRuntime()
-        directions = tg.core.fibonacci_sphere(1000)
+        directions = tg.utils.fibonacci_sphere(1000)
 
         dti_fod, _, _ = test.data.tensor.cross()
         coefficients = dti_fod.get_fdata()[10, 1, 0]

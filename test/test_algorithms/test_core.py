@@ -14,7 +14,7 @@ class TestCore:
         azimuths = np.linspace(0, 2 * np.pi - 2 * np.pi / 1000, 1000).astype(np.float32)
         colatitudes = np.linspace(0, np.pi - np.pi / 1000, 1000).astype(np.float32)
         radii = np.linspace(0.25, 2.0, len(azimuths), dtype=np.float32)
-        ex, ey, ez = tg.core.sph2cart(azimuths, colatitudes, radii)
+        ex, ey, ez = tg.utils.sph2cart(azimuths, colatitudes, radii)
         cart = np.c_[ex, ey, ez, np.zeros_like(ex)].astype(np.float32)
         sph = np.c_[azimuths, colatitudes].astype(np.float32)
         cart = np.concatenate(

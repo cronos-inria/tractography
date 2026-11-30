@@ -9,7 +9,7 @@ import pyopencl.cltypes as clt
 from scipy.optimize import minimize
 
 from .local import BaseLocalModel, Orientations
-from .core import cart2sph
+from .utils import cart2sph
 from .opencl import BufferAccess, OpenCLRuntime
 
 _OPENCL_DIR = files("tractography.resources") / "kernels"

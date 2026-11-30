@@ -17,7 +17,7 @@ class TestExactSolutions:
             tolerance=1e-6,
             max_step_size=0.5,
         )
-        initial = np.asarray([tg.core.sph2cart(0.5, 0.12, 1.0)])
+        initial = np.asarray([tg.utils.sph2cart(0.5, 0.12, 1.0)])
         coefficients = u0u3_coefficients()[np.newaxis, :]
 
         result = tg.algorithm.update_orientation(algorithm, coefficients, initial)

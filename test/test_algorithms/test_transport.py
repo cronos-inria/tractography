@@ -11,6 +11,16 @@ from test.test_algorithms import run_tractogram
 from test.opencl_helpers import build_test_kernel_program
 
 
+def _wrap(azimuth: float, colatitude: float) -> tuple[float, float]:
+    """Wrap angles to the valid azimuth and colatitude intervals."""
+    colatitude = np.mod(colatitude, 2 * np.pi)
+    if colatitude >= np.pi:
+        colatitude = np.pi - np.mod(colatitude, np.pi)
+        azimuth += np.pi
+    azimuth = np.mod(azimuth, 2 * np.pi)
+    return azimuth, colatitude
+
+
 class TestExactSolutions:
     """Test the transport tractography kernel against numerically integrable FODs.
 
@@ -45,11 +55,11 @@ class TestExactSolutions:
         # Build a spatially constant FOD image with F(u) = 1 + eps * u_x * u_z.
         # The SH coefficients are found by least-squares fitting over a dense
         # Fibonacci grid on the sphere.
-        bvectors = tg.core.fibonacci_sphere(5000)
+        bvectors = tg.utils.fibonacci_sphere(5000)
         fod_values = [1 + epsilon * u[2] * u[0] for u in bvectors]
 
-        azimuths, colatitudes, _ = tg.core.cart2sph(*bvectors.T)
-        ylm, _ = tg.core.ishtmtx(azimuths, colatitudes, n_coefficients)
+        azimuths, colatitudes, _ = tg.utils.cart2sph(*bvectors.T)
+        ylm, _ = tg.utils.ishtmtx(azimuths, colatitudes, n_coefficients)
         fod_constant = np.dot(np.linalg.pinv(ylm), fod_values)
 
         fod = np.zeros(shape + (n_coefficients,))
@@ -77,7 +87,7 @@ class TestExactSolutions:
                 U_0 is the initial orientation; U_k for k >= 1 is obtained by
                 applying k Euler steps from U_0.
             """
-            u1, u2, u3 = tg.core.sph2cart(p0, t0, 1.0)
+            u1, u2, u3 = tg.utils.sph2cart(p0, t0, 1.0)
             U = np.array([u1, u2, u3])
             sol = [U]
             I = np.eye(3)
@@ -98,7 +108,7 @@ class TestExactSolutions:
         # Seed at an off-axis orientation so the drift is non-trivial.
         theta_0 = 0.12
         phi_0 = 0.5
-        orientation = np.array(tg.core.sph2cart(phi_0, theta_0, 1.0))
+        orientation = np.array(tg.utils.sph2cart(phi_0, theta_0, 1.0))
         seeds = np.array([[10.0, 10.0, 10.0, 1.0, *orientation, 0.0]], dtype=np.float32)
 
         # Use step_size == save_at so every kernel step is saved, making
@@ -267,7 +277,7 @@ class TestTractogram:
 
         azimuths = np.linspace(-4 * np.pi, 4 * np.pi, 1000).astype(np.float32)
         colatitudes = np.linspace(-4 * np.pi, 4 * np.pi, 1000).astype(np.float32)
-        wa, wc = zip(*[tg.utils.wrap(a, c) for a, c in zip(azimuths, colatitudes)])
+        wa, wc = zip(*[_wrap(a, c) for a, c in zip(azimuths, colatitudes)])
 
         azimuths_buffer = self.runtime.buffer_from_array(
             azimuths, BufferAccess.READ_WRITE
@@ -300,7 +310,7 @@ class TestTractogram:
         azimuths = np.linspace(0, 2 * np.pi, 1000).astype(np.float32)
         colatitudes = np.linspace(0, np.pi, 1000).astype(np.float32)
         ex, ey, ez = zip(
-            *[tg.core.sph2cart(a, c, 1) for a, c in zip(azimuths, colatitudes)]
+            *[tg.utils.sph2cart(a, c, 1) for a, c in zip(azimuths, colatitudes)]
         )
 
         azimuths_buffer = self.runtime.buffer_from_array(
