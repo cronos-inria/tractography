@@ -192,13 +192,14 @@ def test_tetrahedral_opencl_locator_matches_cpu_and_samples_boundary():
             [3.1, 0.1, 0.1],
             face_center + normal * 0.99e-4,
             face_center + normal * 1.01e-4,
+            [-0.99e-4, 0.1, 0.1],
         ],
         dtype=np.float32,
     )
-    hints = np.array([-1, 0, 0, -1, -1], dtype=np.int32)
+    hints = np.array([-1, 0, 0, -1, -1, -1], dtype=np.int32)
 
     expected = domain.domain_locate(points, hints)
-    np.testing.assert_array_equal(expected, [0, -1, 1, 0, -1])
+    np.testing.assert_array_equal(expected, [0, -1, 1, 0, -1, 0])
     np.testing.assert_array_equal(tg.domain.locate(domain, points, hints), expected)
     np.testing.assert_array_equal(tg.domain.contains(domain, points), expected >= 0)
 
@@ -216,6 +217,26 @@ def test_tetrahedral_opencl_locator_matches_cpu_and_samples_boundary():
     assert seeds.shape == (32, 8)
     assert np.all(domain.domain_locate(seeds[:, :3]) >= 0)
     np.testing.assert_allclose(np.linalg.norm(seeds[:, 4:7], axis=1), 1.0, atol=1e-6)
+
+
+def test_tetrahedral_opencl_bvh_fallback_returns_lowest_matching_id():
+    base_vertices, base_cell = _single_tetrahedron()
+    vertices = []
+    cells = []
+    for cell_id, offset in enumerate(
+        [0.0, 1.5e-4, 3.0, 6.0, 9.0, 12.0]
+    ):
+        start = len(vertices)
+        vertices.extend(base_vertices + np.array([offset, 0.0, 0.0]))
+        cells.append(base_cell[0] + start)
+    domain = tg.domain.Tetrahedral(
+        np.asarray(vertices, dtype=np.float64), np.asarray(cells, dtype=np.int32)
+    )
+    point = np.array([[0.25, 0.25, 0.25]], dtype=np.float32)
+
+    expected = domain.domain_locate(point, hints=[-1])
+    np.testing.assert_array_equal(expected, [0])
+    np.testing.assert_array_equal(tg.domain.locate(domain, point, hints=[-1]), expected)
 
 
 def test_tetrahedral_domain_is_accepted_by_tracking():

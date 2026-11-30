@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from tractography.acceleration import BVH, TriangleBVH
+from tractography.acceleration import BVH, TetrahedronBVH, TriangleBVH
 
 
 def _leaf_primitives(bvh: BVH) -> list[int]:
@@ -83,3 +83,19 @@ def test_triangle_bvh_validates_triangle_indices():
         TriangleBVH(np.zeros((3, 3)), np.array([[0.0, 1.0, 2.0]]))
     with pytest.raises(ValueError, match="out-of-range"):
         TriangleBVH(np.zeros((3, 3)), np.array([[0, 1, 3]], dtype=np.int32))
+
+
+def test_tetrahedron_bvh_builds_bounds_and_supplies_opencl_source():
+    bounds_min = np.array(
+        [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0]],
+        dtype=np.float64,
+    )
+    bounds_max = bounds_min + 0.5
+
+    bvh = TetrahedronBVH(bounds_min, bounds_max)
+
+    assert '#include "acceleration/tetrahedron_bvh.cl"' in bvh.get_source()
+    assert bvh.n_nodes == 3
+    np.testing.assert_array_equal(bvh.bounds_min[0, :3], bounds_min.min(axis=0))
+    np.testing.assert_array_equal(bvh.bounds_max[0, :3], bounds_max.max(axis=0))
+    assert sorted(_leaf_primitives(bvh)) == list(range(len(bounds_min)))

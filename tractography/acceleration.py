@@ -192,3 +192,16 @@ class TriangleBVH(BVH):
             Include directive for the packaged triangle BVH kernel resource.
         """
         return '#include "acceleration/triangle_bvh.cl"\n'
+
+
+class TetrahedronBVH(BVH):
+    """BVH specialization for point queries against tetrahedron bounds.
+
+    Tetrahedron membership is evaluated by the owning domain after traversal
+    emits candidate primitive IDs. The inherited arrays contain only the
+    hierarchy and tetrahedron ordering.
+    """
+
+    def get_source(self) -> str:
+        """Return the OpenCL type and argument macros for tetrahedron trees."""
+        return '#include "acceleration/tetrahedron_bvh.cl"\n'
