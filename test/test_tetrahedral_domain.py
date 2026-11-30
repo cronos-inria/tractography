@@ -74,7 +74,7 @@ def test_tetrahedral_domain_extracts_oriented_boundary_and_locates_points():
     assert np.all(np.einsum("ij,ij->i", normals, centers - vertices.mean(axis=0)) > 0)
 
     points = np.array([[0.1, 0.1, 0.1], [1.0, 1.0, 1.0], [np.nan, 0.0, 0.0]])
-    np.testing.assert_array_equal(domain.domain_locate(points), [0, -1, -1])
+    np.testing.assert_array_equal(domain.locate(points), [0, -1, -1])
     np.testing.assert_array_equal(domain.contains(points), [True, False, False])
 
 
@@ -92,7 +92,7 @@ def test_tetrahedral_domain_omits_shared_faces_and_supports_disconnected_cells()
     assert len(domain.boundary.faces) == 10
     assert domain.boundary.is_watertight
     np.testing.assert_array_equal(
-        domain.domain_locate(
+        domain.locate(
             [[0.1, 0.1, 0.1], [3.1, 0.1, 0.1], [2, 2, 2]], [0, 0, 0]
         ),
         [0, 2, -1],
@@ -115,7 +115,7 @@ def test_tetrahedral_domain_records_face_neighbors():
     assert np.count_nonzero(domain.tetrahedron_neighbors[0] == -1) == 3
     assert np.count_nonzero(domain.tetrahedron_neighbors[1] == -1) == 3
     np.testing.assert_array_equal(
-        domain.domain_locate([[0.2, 0.2, -0.1]], hints=[0]), [1]
+        domain.locate([[0.2, 0.2, -0.1]], hints=[0]), [1]
     )
 
 
@@ -135,8 +135,8 @@ def test_tetrahedral_domain_orients_hollow_grid_boundary_into_cavity():
     outer_faces = np.isclose(centers, 0.0).any(axis=1) | np.isclose(centers, 3.0).any(axis=1)
     away_from_center = centers[outer_faces] - np.array([1.5, 1.5, 1.5])
     assert np.all(np.einsum("ij,ij->i", normals[outer_faces], away_from_center) > 0)
-    assert domain.domain_locate([[1.5, 1.5, 1.5]])[0] == -1
-    assert domain.domain_locate([[0.5, 0.5, 0.5]])[0] >= 0
+    assert domain.locate([[1.5, 1.5, 1.5]])[0] == -1
+    assert domain.locate([[0.5, 0.5, 0.5]])[0] >= 0
 
 
 def test_tetrahedral_domain_rejects_nonmanifold_faces():
@@ -161,10 +161,10 @@ def test_tetrahedral_domain_cpu_tolerance_and_hint_fallback():
         [face_center + normal * 0.99e-4, face_center + normal * 1.01e-4]
     )
 
-    np.testing.assert_array_equal(domain.domain_locate(points), [0, -1])
-    np.testing.assert_array_equal(domain.domain_locate([[0.1, 0.1, 0.1]], [99]), [0])
-    np.testing.assert_array_equal(domain.domain_locate([[0.1, 0.1, 0.1]], [0]), [0])
-    np.testing.assert_array_equal(domain.domain_locate([[2, 2, 2]], [0]), [-1])
+    np.testing.assert_array_equal(domain.locate(points), [0, -1])
+    np.testing.assert_array_equal(domain.locate([[0.1, 0.1, 0.1]], [99]), [0])
+    np.testing.assert_array_equal(domain.locate([[0.1, 0.1, 0.1]], [0]), [0])
+    np.testing.assert_array_equal(domain.locate([[2, 2, 2]], [0]), [-1])
 
 
 def test_image_domain_locator_returns_flat_c_order_ids_and_ignores_hints():
@@ -173,7 +173,7 @@ def test_image_domain_locator_returns_flat_c_order_ids_and_ignores_hints():
     domain = tg.domain.Image(Nifti1Image(data, np.eye(4)))
 
     points = np.array([[1, 2, 3], [0, 0, 0], [8, 8, 8]], dtype=float)
-    np.testing.assert_array_equal(domain.domain_locate(points, [0, 1, 1]), [23, -1, -1])
+    np.testing.assert_array_equal(domain.locate(points, [0, 1, 1]), [23, -1, -1])
 
 
 def test_tetrahedral_opencl_locator_matches_cpu_and_samples_boundary():
@@ -198,7 +198,7 @@ def test_tetrahedral_opencl_locator_matches_cpu_and_samples_boundary():
     )
     hints = np.array([-1, 0, 0, -1, -1, -1], dtype=np.int32)
 
-    expected = domain.domain_locate(points, hints)
+    expected = domain.locate(points, hints)
     np.testing.assert_array_equal(expected, [0, -1, 1, 0, -1, 0])
     np.testing.assert_array_equal(tg.domain.locate(domain, points, hints), expected)
     np.testing.assert_array_equal(tg.domain.contains(domain, points), expected >= 0)
@@ -207,7 +207,7 @@ def test_tetrahedral_opencl_locator_matches_cpu_and_samples_boundary():
     bipyramid_cells = np.array([[0, 1, 2, 3], [0, 2, 1, 4]], dtype=np.int32)
     bipyramid = tg.domain.Tetrahedral(bipyramid_vertices, bipyramid_cells)
     across_shared_face = np.array([[0.2, 0.2, -0.1]], dtype=np.float32)
-    expected_neighbor = bipyramid.domain_locate(across_shared_face, hints=[0])
+    expected_neighbor = bipyramid.locate(across_shared_face, hints=[0])
     np.testing.assert_array_equal(expected_neighbor, [1])
     np.testing.assert_array_equal(
         tg.domain.locate(bipyramid, across_shared_face, hints=[0]), expected_neighbor
@@ -215,7 +215,7 @@ def test_tetrahedral_opencl_locator_matches_cpu_and_samples_boundary():
 
     seeds = tg.domain.seed(domain, 32, rng_seed=123)
     assert seeds.shape == (32, 8)
-    assert np.all(domain.domain_locate(seeds[:, :3]) >= 0)
+    assert np.all(domain.locate(seeds[:, :3]) >= 0)
     np.testing.assert_allclose(np.linalg.norm(seeds[:, 4:7], axis=1), 1.0, atol=1e-6)
 
 
@@ -234,7 +234,7 @@ def test_tetrahedral_opencl_bvh_fallback_returns_lowest_matching_id():
     )
     point = np.array([[0.25, 0.25, 0.25]], dtype=np.float32)
 
-    expected = domain.domain_locate(point, hints=[-1])
+    expected = domain.locate(point, hints=[-1])
     np.testing.assert_array_equal(expected, [0])
     np.testing.assert_array_equal(tg.domain.locate(domain, point, hints=[-1]), expected)
 
