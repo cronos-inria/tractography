@@ -1,6 +1,7 @@
 """File-based entry point for tractogram generation."""
 
 import argparse
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, cast
 
@@ -141,7 +142,33 @@ def _write_trx_batches(
                 if len(streamline) > minimum_points
             ]
             if streamlines:
-                writer.append(Tractogram(streamlines, affine_to_rasmm=np.eye(4)))
+                batch_tractogram = Tractogram(
+                    streamlines, affine_to_rasmm=np.eye(4)
+                )
+                # TrxFile.append(Tractogram) converts through a temporary
+                # directory that trx-python does not explicitly clean up.
+                # Build that small in-memory TrxFile here and append it
+                # directly, so each batch's resources have a clear owner.
+                batch_trx = TrxFile()
+                batch_streamlines = deepcopy(batch_tractogram.streamlines)
+                dtype_dict = writer.get_dtype_dict()
+                batch_streamlines._data = batch_streamlines._data.astype(
+                    dtype_dict["positions"]
+                )
+                batch_streamlines._offsets = batch_streamlines._offsets.astype(
+                    dtype_dict["offsets"]
+                )
+                batch_trx.header = {
+                    "DIMENSIONS": writer.header["DIMENSIONS"],
+                    "VOXEL_TO_RASMM": writer.header["VOXEL_TO_RASMM"],
+                    "NB_VERTICES": len(batch_streamlines._data),
+                    "NB_STREAMLINES": len(batch_streamlines),
+                }
+                batch_trx.streamlines = batch_streamlines
+                try:
+                    writer.append(batch_trx)
+                finally:
+                    batch_trx.close()
         save_trx(writer, str(output_path))
     finally:
         writer.close()
