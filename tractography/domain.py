@@ -22,7 +22,7 @@ _OPENCL_DIR = files("tractography.resources") / "kernels"
 class BaseDomain(ABC):
     """Abstract interface for domains used to constrain tractography.
 
-    ``domain_locate()`` is the authoritative definition of domain membership.
+    ``locate()`` is the authoritative definition of domain membership.
     It returns a non-negative domain-specific ID for points inside the domain
     and ``-1`` for points outside. ``contains()`` derives its result from this
     locator.
@@ -149,7 +149,7 @@ class BaseDomain(ABC):
         ] + self._boundary_bvh.get_args(runtime)
 
     @abstractmethod
-    def domain_locate(
+    def locate(
         self, points: Points, hints: np.ndarray | None = None
     ) -> LocateResult:
         """Return a domain-specific integer ID for each world-space point.
@@ -170,7 +170,7 @@ class BaseDomain(ABC):
 
     def contains(self, points: Points) -> ContainsResult:
         """Return whether each world-space point is in the domain."""
-        return self.domain_locate(points) >= 0
+        return self.locate(points) >= 0
 
 
 def _voxel_boundary_mesh(mask: np.ndarray, affine: np.ndarray) -> Trimesh:
@@ -226,7 +226,7 @@ class Image(BaseDomain):
 
     Each voxel occupies the half-open cell ``[i - 0.5, i + 0.5)`` on each
     index axis. The boundary mesh is the exposed-face surface of the union of
-    those cells. ``domain_locate()`` remains the authoritative locator.
+    those cells. ``locate()`` remains the authoritative locator.
     """
 
     def __init__(self, image_data: SpatialImage):
@@ -342,7 +342,7 @@ class Image(BaseDomain):
         )
         return super().get_args(runtime) + [values_buffer, self.dims, affine_buffer]
 
-    def domain_locate(
+    def locate(
         self, points: Points, hints: np.ndarray | None = None
     ) -> LocateResult:
         """Return flat C-order voxel IDs for occupied in-bounds points.
@@ -640,7 +640,7 @@ class Tetrahedral(BaseDomain):
             clt.uint(self.n_tetrahedra),
         ] + self._tetrahedron_bvh.get_args(runtime)
 
-    def domain_locate(
+    def locate(
         self, points: Points, hints: np.ndarray | None = None
     ) -> LocateResult:
         """Return tetrahedron indices for points, checking hints before fallback."""

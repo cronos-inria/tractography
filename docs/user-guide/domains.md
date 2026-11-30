@@ -6,11 +6,11 @@ Domains define where tractography is allowed to proceed.
 
 ## Domain interface
 
-A domain implementation provides `get_source()` and `get_args(runtime)` to make its locator available to an OpenCL kernel, and `domain_locate(points, hints=None)` to identify points on the CPU.
+A domain implementation provides `get_source()` and `get_args(runtime)` to make its locator available to an OpenCL kernel, and `locate(points, hints=None)` to identify points on the CPU.
 The locator takes world-space coordinates with shape `(n_points, 3)` and returns one integer ID per point, using `-1` for points outside the domain.
 IDs are domain-specific and may be passed back as `hints` for a subsequent query.
 `tg.domain.locate(domain, points, hints=None)` runs the same query on OpenCL, and `tg.domain.contains(domain, points)` remains the Boolean OpenCL convenience function.
-The instance method `domain.contains(points)` derives its Boolean results from `domain_locate(points) >= 0`.
+The instance method `domain.contains(points)` derives its Boolean results from `domain.locate(points) >= 0`.
 
 Domains also provide a boundary mesh to `BaseDomain`. The shared boundary sampler chooses triangles proportional to surface area, samples uniformly within each selected triangle, and points seed orientations inward. Boundary triangle winding must therefore produce outward-facing normals.
 Use `tg.domain.seed(domain, n_seeds, rng_seed=None)` to generate an `(n_seeds, 8)` float32 array from that boundary.
