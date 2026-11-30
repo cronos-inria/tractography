@@ -3,7 +3,7 @@
 import argparse
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import nibabel as nib
 from nibabel.nifti1 import Nifti1Image
@@ -28,6 +28,41 @@ written incrementally in batches.
 _HELP = "perform diffusion MRI tractography"
 
 
+class _TrackingComponents(NamedTuple):
+    algorithm: tg.BaseAlgorithm
+    domain: tg.domain_module.BaseDomain
+    field: tg.field_module.BaseField
+
+
+def _tracking_components(
+    fod: Nifti1Image,
+    tracking_algorithm: tg.BaseAlgorithm,
+    domain_image: cli_utils.DomainInput | None = None,
+) -> _TrackingComponents:
+    """Build the low-level tracking objects used by CLI seed/TRX handling."""
+    if not isinstance(tracking_algorithm, tg.BaseAlgorithm):
+        raise TypeError("algorithm must be a BaseAlgorithm instance.")
+    if tracking_algorithm.local_model.n_parameters != fod.shape[-1]:
+        raise ValueError(
+            "Algorithm local model parameter count does not match the FOD: "
+            f"{tracking_algorithm.local_model.n_parameters} != {fod.shape[-1]}"
+        )
+
+    if isinstance(domain_image, tg.domain_module.BaseDomain):
+        tracking_domain = domain_image
+    elif domain_image is None:
+        fod_values = np.asanyarray(fod.dataobj)
+        mask = np.any(fod_values != 0, axis=-1).astype(np.uint8)
+        domain_image = Nifti1Image(mask, fod.affine)
+        tracking_domain = tg.domain_module.Image(domain_image)
+    else:
+        tracking_domain = tg.domain_module.Image(domain_image)
+
+    return _TrackingComponents(
+        tracking_algorithm, tracking_domain, tg.field_module.Image(fod)
+    )
+
+
 def main(
     field_path: Path,
     tractogram_path: Path,
@@ -48,23 +83,25 @@ def main(
     field = cast(Nifti1Image, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
     tracking_algorithm = cli_utils.make_tracking_algorithm(field, algorithm)
-    if seeds_path is None or isinstance(seeds_path, int):
-        n_seeds = _N_SEEDS if seeds_path is None else seeds_path
-        if n_seeds < 0:
-            raise ValueError("The number of seeds must be non-negative.")
-        tracking_domain = tg._tracking_components(
-            field, tracking_algorithm, domain_image=domain
-        )[1]
-        seeds = tg.domain_module.seed(tracking_domain, n_seeds)
-    else:
-        seeds = tg.seeds.load(seeds_path)
-
     if tractogram_path.suffix.lower() == ".trx":
+        if seeds_path is None:
+            seed_count = _N_SEEDS
+        elif isinstance(seeds_path, int):
+            seed_count = seeds_path
+        else:
+            seed_count = None
+        if seed_count is not None and seed_count < 0:
+            raise ValueError("The number of seeds must be non-negative.")
+        components = _tracking_components(field, tracking_algorithm, domain)
+        if seed_count is not None:
+            seeds = tg.domain_module.seed(components.domain, seed_count)
+        else:
+            assert isinstance(seeds_path, Path)
+            seeds = tg.seeds.load(seeds_path)
         _write_trx_batches(
             field,
-            domain,
             seeds,
-            tracking_algorithm,
+            components,
             tractogram_path,
             save_at=save_at,
             maximum_streamline_length=maximum_streamline_length,
@@ -72,6 +109,13 @@ def main(
             batch_size=batch_size,
         )
         return
+
+    if seeds_path is None or isinstance(seeds_path, int):
+        seeds = _N_SEEDS if seeds_path is None else seeds_path
+        if seeds < 0:
+            raise ValueError("The number of seeds must be non-negative.")
+    else:
+        seeds = tg.seeds.load(seeds_path)
 
     result = tg.tractogram(
         field,
@@ -88,9 +132,8 @@ def main(
 
 def _write_trx_batches(
     field: Nifti1Image,
-    domain_image: cli_utils.DomainInput | None,
     seeds: np.ndarray,
-    tracking_algorithm: tg.BaseAlgorithm,
+    components: _TrackingComponents,
     output_path: Path,
     *,
     save_at: float,
@@ -119,9 +162,9 @@ def _write_trx_batches(
     if not isinstance(batch_size, (int, np.integer)) or batch_size <= 0:
         raise ValueError("batch_size must be a positive integer.")
 
-    tracking_algorithm, tracking_domain, tracking_field = tg._tracking_components(
-        field, tracking_algorithm, domain_image=domain_image
-    )
+    tracking_algorithm = components.algorithm
+    tracking_domain = components.domain
+    tracking_field = components.field
     writer = TrxFile(reference=cast(Any, field))
     minimum_points = int(np.ceil(minimum_streamline_length / save_at))
     try:
