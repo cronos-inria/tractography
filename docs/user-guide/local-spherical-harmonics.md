@@ -20,7 +20,7 @@ parameters[0] = 1.0
 
 phi = np.array([0.0, np.pi / 2], dtype=np.float32)
 theta = np.array([np.pi / 2, np.pi / 2], dtype=np.float32)
-orientations = np.stack(tg.core.sph2cart(phi, theta, 1.0), axis=-1)
+orientations = np.stack(tg.utils.sph2cart(phi, theta, 1.0), axis=-1)
 model = tg.local.RealSymmetricSphericalHarmonics(len(parameters))
 
 # NumPy reference implementation.

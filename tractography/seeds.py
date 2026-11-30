@@ -8,7 +8,7 @@ import nimesh
 import numpy as np
 import numpy.typing as npt
 
-from . import core
+from . import utils
 from . import local as local_models
 from .opencl import BufferAccess, OpenCLRuntime
 
@@ -223,9 +223,9 @@ def from_fod(
         locations = nib.affines.apply_affine(fod.affine, locations_voxel)
 
         # Preprare discretization of the ODFs.
-        vertices = core.fibonacci_sphere(1000)
-        azimuths, colatitudes, _ = core.cart2sph(*vertices.T)
-        ishtmtx, _ = core.ishtmtx(azimuths, colatitudes, fod.shape[-1])
+        vertices = utils.fibonacci_sphere(1000)
+        azimuths, colatitudes, _ = utils.cart2sph(*vertices.T)
+        ishtmtx, _ = utils.ishtmtx(azimuths, colatitudes, fod.shape[-1])
 
         # Importance sample the ODFs based on the discretization.
         orientations = []

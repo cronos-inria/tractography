@@ -26,14 +26,14 @@ _Y_TENSOR = [
 
 def uniform_isotropic(shape=(10, 10, 10), n_coefficients=45):
     """Generate an uniform isotropic fODF field"""
-    bvectors = tg.core.fibonacci_sphere(n_coefficients * 3)
+    bvectors = tg.utils.fibonacci_sphere(n_coefficients * 3)
     fod_values = _uniform_tensor_field(_BALL, shape, bvectors)
     return _fit_spherical_harmonics(fod_values, bvectors, n_coefficients)
 
 
 def circle(shape=(10, 10, 1), n_coefficients=45, radius=2, width=1):
     """Generate a circle fibre orientation distributions"""
-    bvectors = tg.core.fibonacci_sphere(n_coefficients * 3)
+    bvectors = tg.utils.fibonacci_sphere(n_coefficients * 3)
     fod_values = np.zeros(shape + (len(bvectors),))
     center = np.array(shape, dtype=float) / 2 - 0.5
 
@@ -59,7 +59,7 @@ def circle(shape=(10, 10, 1), n_coefficients=45, radius=2, width=1):
 def cross(shape=(10, 10, 1), n_coefficients=45):
     """Generate a crossing fibre dataset"""
 
-    bvectors = tg.core.fibonacci_sphere(n_coefficients * 3)
+    bvectors = tg.utils.fibonacci_sphere(n_coefficients * 3)
     fod_values = _uniform_tensor_field(_BALL, shape, bvectors)
 
     x_offset = shape[0] // 3
@@ -103,8 +103,8 @@ def _uniform_tensor_field(tensor, shape, bvectors):
 
 def _fit_spherical_harmonics(fod_values, bvectors, n_coefficients):
     """Compute the spherical harmonics coefficients from fOD values"""
-    azimuth, colatitude, _ = tg.core.cart2sph(*bvectors.T)
-    ishtmtx, _ = tg.core.ishtmtx(azimuth, colatitude, n_coefficients)
+    azimuth, colatitude, _ = tg.utils.cart2sph(*bvectors.T)
+    ishtmtx, _ = tg.utils.ishtmtx(azimuth, colatitude, n_coefficients)
     shtmtx = np.linalg.pinv(ishtmtx)
     fod = np.tensordot(fod_values, shtmtx, axes=(3, 1))
     return tg.utils.normalize_odf(fod)

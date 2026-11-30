@@ -32,7 +32,7 @@ def test_local_model_evaluate():
     parameters = np.ones((n_angles, 45))
     phi = np.linspace(0, 2 * np.pi, n_angles, dtype=np.float32)
     theta = np.linspace(0, np.pi, n_angles, dtype=np.float32)
-    orientations = np.stack(tg.core.sph2cart(phi, theta, 1.0), axis=-1)
+    orientations = np.stack(tg.utils.sph2cart(phi, theta, 1.0), axis=-1)
 
     model = tg.local.RealSymmetricSphericalHarmonics(parameters.shape[1])
     reference = model.evaluate(parameters, orientations)
@@ -49,7 +49,7 @@ def test_local_model_evaluate_per_orientation_parameters():
     n_parameters = 45
     phi = np.linspace(0, 2 * np.pi, n_orientations, dtype=np.float32)
     theta = np.linspace(0, np.pi, n_orientations, dtype=np.float32)
-    orientations = np.stack(tg.core.sph2cart(phi, theta, 1.0), axis=-1)
+    orientations = np.stack(tg.utils.sph2cart(phi, theta, 1.0), axis=-1)
     parameters = np.random.default_rng(42).normal(
         size=(n_orientations, n_parameters)
     )
@@ -79,7 +79,7 @@ def test_diffusion_tensor_model_evaluate_and_opencl_match():
     )
     phi = np.array([0.7, 1.2], dtype=np.float32)
     theta = np.array([1.1, 0.8], dtype=np.float32)
-    orientations = np.stack(tg.core.sph2cart(phi, theta, 1.0), axis=-1)
+    orientations = np.stack(tg.utils.sph2cart(phi, theta, 1.0), axis=-1)
     model = tg.local.DiffusionTensorImaging()
 
     expected = np.empty((2, 3), dtype=np.float64)
@@ -91,7 +91,7 @@ def test_diffusion_tensor_model_evaluate_and_opencl_match():
                 [coefficients[4], coefficients[5], coefficients[2]],
             ]
         )
-        phi_i, theta_i, _ = tg.core.cart2sph(*orientation)
+        phi_i, theta_i, _ = tg.utils.cart2sph(*orientation)
         e_theta = np.array(
             [
                 np.cos(theta_i) * np.cos(phi_i),

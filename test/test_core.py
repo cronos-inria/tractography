@@ -13,7 +13,7 @@ def test_cart2sph_normalizes_and_handles_origin():
         ]
     )
 
-    azimuth, colatitude, radius = tg.core.cart2sph(*points.T)
+    azimuth, colatitude, radius = tg.utils.cart2sph(*points.T)
 
     np.testing.assert_allclose(azimuth, [0.0, 1.5 * np.pi, 0.0, 0.0])
     np.testing.assert_allclose(colatitude, [0.5 * np.pi, 0.5 * np.pi, np.pi, 0.0])
@@ -29,4 +29,4 @@ def test_ishtmtx_simple():
     azimuths = azimuths.ravel()
     colatitudes = colatitudes.ravel()
     n_coefficients = 15
-    mtx, der = tg.core.ishtmtx(azimuths, colatitudes, n_coefficients)
+    mtx, der = tg.utils.ishtmtx(azimuths, colatitudes, n_coefficients)

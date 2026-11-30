@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import pyopencl.cltypes as clt
 
-from .core import ishtmtx, cart2sph
+from .utils import ishtmtx, cart2sph
 from .opencl import BufferAccess, OpenCLRuntime
 
 type Orientations = np.ndarray[tuple[int, int], Any]

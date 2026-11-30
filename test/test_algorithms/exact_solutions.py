@@ -5,10 +5,10 @@ import tractography as tg
 
 def u0u3_coefficients(epsilon: float = 0.3, n_coefficients: int = 45) -> np.ndarray:
     """Fit SH coefficients to the analytic FOD ``1 + epsilon * u_x * u_z``."""
-    directions = tg.core.fibonacci_sphere(5000)
+    directions = tg.utils.fibonacci_sphere(5000)
     values = 1.0 + epsilon * directions[:, 0] * directions[:, 2]
-    azimuths, colatitudes, _ = tg.core.cart2sph(*directions.T)
-    basis, _ = tg.core.ishtmtx(azimuths, colatitudes, n_coefficients)
+    azimuths, colatitudes, _ = tg.utils.cart2sph(*directions.T)
+    basis, _ = tg.utils.ishtmtx(azimuths, colatitudes, n_coefficients)
     return np.asarray(np.linalg.pinv(basis) @ values)
 
 
@@ -21,7 +21,7 @@ def u0u3_reference(
     n_steps: int,
 ) -> np.ndarray:
     """Integrate the analytic ``1 + epsilon * u_x * u_z`` drift by Euler steps."""
-    orientation = np.asarray(tg.core.sph2cart(phi_0, theta_0, 1.0))
+    orientation = np.asarray(tg.utils.sph2cart(phi_0, theta_0, 1.0))
     orientations = [orientation.copy()]
     identity = np.eye(3)
 

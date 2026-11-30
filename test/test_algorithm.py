@@ -6,9 +6,9 @@ import tractography as tg
 
 def _quadratic_fod_coefficients(baseline, epsilon, n_coefficients=15):
     """Fit coefficients for baseline + epsilon * x * z."""
-    directions = tg.core.fibonacci_sphere(1000)
-    phi, theta, _ = tg.core.cart2sph(*directions.T)
-    harmonics, _ = tg.core.ishtmtx(phi, theta, n_coefficients)
+    directions = tg.utils.fibonacci_sphere(1000)
+    phi, theta, _ = tg.utils.cart2sph(*directions.T)
+    harmonics, _ = tg.utils.ishtmtx(phi, theta, n_coefficients)
     values = baseline + epsilon * directions[:, 0] * directions[:, 2]
     return np.linalg.lstsq(harmonics, values, rcond=None)[0].astype(np.float32)
 
@@ -58,7 +58,7 @@ def test_transport_update_orientation_matches_analytic_step():
     step_size = 0.04
     gamma = 1.7
     parameters = _quadratic_fod_coefficients(baseline, epsilon)[None, :]
-    orientation = np.array([tg.core.sph2cart(0.5, 0.8, 1.0)]).reshape(1, 3)
+    orientation = np.array([tg.utils.sph2cart(0.5, 0.8, 1.0)]).reshape(1, 3)
     model = tg.local.RealSymmetricSphericalHarmonics(parameters.shape[1])
     algorithm = tg.algorithm.Transport(model, step_size=step_size, gamma=gamma)
 
@@ -82,7 +82,7 @@ def test_transport_update_orientation_batches_distinct_models():
     )
     phi = np.array([0.3, 1.2, 2.4])
     theta = np.array([0.6, 1.1, 2.0])
-    orientations = np.stack(tg.core.sph2cart(phi, theta, 1.0), axis=-1)
+    orientations = np.stack(tg.utils.sph2cart(phi, theta, 1.0), axis=-1)
     step_size = 0.025
     gamma = 1.3
     model = tg.local.RealSymmetricSphericalHarmonics(local_models.shape[1])
@@ -137,7 +137,7 @@ def test_transport_update_orientation_at_and_near_poles():
     parameters = _quadratic_fod_coefficients(baseline, epsilon)[None, :]
     phi = np.array([0.0, 1.1, 0.7, 2.0])
     theta = np.array([0.0, np.pi, 1e-4, np.pi - 1e-4])
-    orientations = np.stack(tg.core.sph2cart(phi, theta, 1.0), axis=-1)
+    orientations = np.stack(tg.utils.sph2cart(phi, theta, 1.0), axis=-1)
     model = tg.local.RealSymmetricSphericalHarmonics(parameters.shape[1])
     algorithm = tg.algorithm.Transport(model, step_size=0.01)
 
