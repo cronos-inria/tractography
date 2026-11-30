@@ -17,32 +17,6 @@ from scipy.spatial import cKDTree
 seeds_module = seeds
 
 
-def _tracking_components(
-    fod: Nifti1Image,
-    tracking_algorithm: BaseAlgorithm,
-    domain_image: SpatialImage | domain_module.BaseDomain | None = None,
-):
-    """Construct low-level domain and field objects for an algorithm instance."""
-    _validate_algorithm(tracking_algorithm)
-    if tracking_algorithm.local_model.n_parameters != fod.shape[-1]:
-        raise ValueError(
-            "Algorithm local model parameter count does not match the FOD: "
-            f"{tracking_algorithm.local_model.n_parameters} != {fod.shape[-1]}"
-        )
-
-    if isinstance(domain_image, domain_module.BaseDomain):
-        tracking_domain = domain_image
-    elif domain_image is None:
-        fod_values = np.asanyarray(fod.dataobj)
-        mask = np.any(fod_values != 0, axis=-1).astype(np.uint8)
-        domain_image = Nifti1Image(mask, fod.affine)
-        tracking_domain = domain_module.Image(domain_image)
-    else:
-        tracking_domain = domain_module.Image(domain_image)
-
-    return tracking_algorithm, tracking_domain, field_module.Image(fod)
-
-
 def _validate_algorithm(tracking_algorithm: BaseAlgorithm) -> None:
     if not isinstance(tracking_algorithm, BaseAlgorithm):
         raise TypeError("algorithm must be a BaseAlgorithm instance.")
