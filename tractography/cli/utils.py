@@ -12,11 +12,23 @@ import tractography as tg
 DomainInput: TypeAlias = Nifti1Image | tg.domain_module.BaseDomain
 
 _N_SEEDS = 1000000
+DEFAULT_ALGORITHM = tg.algorithm.Algorithm.TRANSPORT
 
 
 _N_SEEDS_HELP = f"""
 the number of seeds to generate (default is {_N_SEEDS})
 """
+
+
+def add_algorithm_argument(parser: argparse.ArgumentParser):
+    """Add the shared tracking-algorithm argument to a parser."""
+    parser.add_argument(
+        "--algorithm",
+        type=tg.algorithm.Algorithm,
+        default=DEFAULT_ALGORITHM,
+        choices=list(tg.algorithm.Algorithm),
+        help=f"tracking algorithm (default: {DEFAULT_ALGORITHM})",
+    )
 
 
 def add_n_seeds_argument(parser: argparse.ArgumentParser):

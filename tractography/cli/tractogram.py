@@ -14,7 +14,6 @@ import tractography as tg
 from . import utils as cli_utils
 
 
-_ALGORITHM = tg.algorithm.Algorithm.TRANSPORT
 _SAVE_AT = 1.0
 _MAXIMUM_STREAMLINE_LENGTH = 300.0
 _MINIMUM_STREAMLINE_LENGTH = 0.0
@@ -34,7 +33,7 @@ def main(
     tractogram_path: Path,
     seeds_path: Path | int | None = None,
     domain_path: Path | None = None,
-    algorithm: tg.algorithm.Algorithm = _ALGORITHM,
+    algorithm: tg.algorithm.Algorithm = cli_utils.DEFAULT_ALGORITHM,
     save_at: float = _SAVE_AT,
     maximum_streamline_length: float = _MAXIMUM_STREAMLINE_LENGTH,
     minimum_streamline_length: float = _MINIMUM_STREAMLINE_LENGTH,
@@ -195,13 +194,7 @@ def add_parser(subparsers):
         "tractogram_path", type=Path, help="output tractogram (.tck or .trx)"
     )
     cli_utils.add_domain_argument(parser)
-    parser.add_argument(
-        "--algorithm",
-        type=tg.algorithm.Algorithm,
-        default=_ALGORITHM,
-        choices=list(tg.algorithm.Algorithm),
-        help=f"tracking algorithm (default: {_ALGORITHM})",
-    )
+    cli_utils.add_algorithm_argument(parser)
     parser.add_argument(
         "--save-at", type=float, default=_SAVE_AT,
         help="distance interval between saved streamline points",

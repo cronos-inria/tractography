@@ -1,3 +1,5 @@
+import argparse
+
 import meshio
 import numpy as np
 import pytest
@@ -5,7 +7,23 @@ from nibabel.nifti1 import Nifti1Image
 from nibabel.freesurfer.mghformat import MGHImage
 
 import tractography as tg
-from tractography.cli.utils import load_domain, make_tracking_algorithm
+from tractography.cli.utils import (
+    DEFAULT_ALGORITHM,
+    add_algorithm_argument,
+    load_domain,
+    make_tracking_algorithm,
+)
+
+
+def test_add_algorithm_argument_uses_shared_default_and_choices():
+    parser = argparse.ArgumentParser()
+    add_algorithm_argument(parser)
+
+    defaults = parser.parse_args([])
+    selected = parser.parse_args(["--algorithm", "diffusion"])
+
+    assert defaults.algorithm == DEFAULT_ALGORITHM
+    assert selected.algorithm == tg.algorithm.Algorithm.DIFFUSION
 
 
 @pytest.mark.parametrize(
