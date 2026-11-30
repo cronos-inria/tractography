@@ -10,7 +10,6 @@ import tractography as tg
 from . import utils as cli_utils
 
 
-_ALGORITHM = tg.algorithm.Algorithm.TRANSPORT
 _N_SEEDS = 1_000_000
 _MAXIMUM_STREAMLINE_LENGTH = 300.0
 
@@ -26,7 +25,7 @@ def main(
     tod_path: Path,
     n_seeds: int = _N_SEEDS,
     domain_path: Path | None = None,
-    algorithm: tg.algorithm.Algorithm = _ALGORITHM,
+    algorithm: tg.algorithm.Algorithm = cli_utils.DEFAULT_ALGORITHM,
     maximum_streamline_length: float = _MAXIMUM_STREAMLINE_LENGTH,
 ) -> None:
     """Load file inputs, call :func:`tractography.tod`, and save its result."""
@@ -50,13 +49,7 @@ def add_parser(subparsers):
     parser.add_argument("tod_path", type=Path, help="output TOD NIfTI image")
     cli_utils.add_n_seeds_argument(parser)
     cli_utils.add_domain_argument(parser)
-    parser.add_argument(
-        "--algorithm",
-        type=tg.algorithm.Algorithm,
-        default=_ALGORITHM,
-        choices=list(tg.algorithm.Algorithm),
-        help=f"tracking algorithm (default: {_ALGORITHM})",
-    )
+    cli_utils.add_algorithm_argument(parser)
     parser.add_argument(
         "--maximum-streamline-length",
         dest="maximum_streamline_length",
