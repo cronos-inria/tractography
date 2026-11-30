@@ -46,7 +46,7 @@ void interpolate_model(__global const float *model, uint4 model_shape, float3 vo
  * Evaluates an interpolated spherical harmonics model that no longer depends on
  * location.
 **/
-model_value_t evaluate_interpolated_model(float *interpolated_model, uint model_shape, float4 orientation) {
+model_value_t evaluate_interpolated_model(const float *interpolated_model, uint model_shape, float4 orientation) {
     
     float ylm[45];
 	float ylm_dt[45];

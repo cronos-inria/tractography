@@ -33,7 +33,7 @@ float4 sample_fod(
 	// but precomputing and storing them increases memory requirements and
 	// causes segfaults when running on CPU via PoCL.
 
-	// Find the valid orientations.
+	// Find the valid orientations
 	float sum = 0;
 	for (size_t i = 0; i < N_DIRECTIONS; i++) {
 		float4 p = fibonacci_sphere(i, N_DIRECTIONS);
