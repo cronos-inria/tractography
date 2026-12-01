@@ -51,6 +51,8 @@ def _tracking_components(
     if isinstance(domain_image, tg.domain_module.BaseDomain):
         tracking_domain = domain_image
     elif domain_image is None:
+
+        # Read the proxy directly to avoid get_fdata()'s cached float64 copy.
         fod_values = np.asanyarray(fod.dataobj)
         mask = np.any(fod_values != 0, axis=-1).astype(np.uint8)
         domain_image = Nifti1Image(mask, fod.affine)

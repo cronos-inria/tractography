@@ -21,6 +21,9 @@ class TestMultiply:
 
         result = tg.nifti.multiply(img1, img2)
 
+        assert img1._fdata_cache is None
+        assert img2._fdata_cache is None
+        assert result.dataobj.dtype == np.float32
         # 2 * 3 = 6
         assert np.array_equal(result.get_fdata(), np.full(shape, 6.0))
         np.testing.assert_array_equal(result.affine, img1.affine)

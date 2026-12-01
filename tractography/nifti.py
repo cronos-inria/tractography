@@ -34,8 +34,9 @@ def multiply(
     affine = np.dot(np.linalg.inv(right.affine), left.affine)
 
     # Resample the right image data to match the left image grid.
+    # Read from the proxy to avoid get_fdata()'s cached float64 copy.
     right_resampled = ndimage.affine_transform(
-        input=right.get_fdata(),
+        input=np.asanyarray(right.dataobj, dtype=np.float32),
         matrix=affine,
         output_shape=left.shape[:right.ndim],
         order=order,
@@ -44,7 +45,9 @@ def multiply(
     ).reshape(left.shape[:right.ndim] + (1,) * (left.ndim - right.ndim))
 
     # Multiply the data.
-    product = left.get_fdata() * right_resampled
+    # Avoid get_fdata() so the image does not retain an extra float64 array.
+    left_data = np.asanyarray(left.dataobj, dtype=np.float32)
+    product = left_data * right_resampled
 
     # Create a copy of the header to preserve voxel dimensions and units.
     # Update the header to match the new data type.
@@ -70,7 +73,9 @@ def threshold(
         metadata preserved from the input.
     """
     # Create the binary mask
-    mask_data = (nii.get_fdata() >= value).astype(np.uint8)
+    # Read the proxy directly instead of caching get_fdata()'s float64 output.
+    image_data = np.asanyarray(nii.dataobj, dtype=np.float32)
+    mask_data = (image_data >= value).astype(np.uint8)
 
     # Preserve the original header to keep voxel sizes and orientation details.
     # Update the header to reflect the new data type (uint8).

@@ -29,7 +29,9 @@ _WM_LABELS = (2, 16, 28, 41, 60, 251, 252, 253, 254, 255)
 def main(image_path: Path, mask_path: Path, **kwargs: dict):
     """Generate a mask from image data"""
     mask_nii = nib.load(image_path)
-    mask_data = mask_nii.get_fdata()
+
+    # Avoid get_fdata(), which would cache an unnecessary float64 image copy.
+    mask_data = np.asanyarray(mask_nii.dataobj, dtype=np.float32)
     mask = scipy.ndimage.binary_dilation(np.isin(mask_data, _WM_LABELS)).astype(np.uint8)
     nib.save(nib.Nifti1Image(mask, mask_nii.affine), mask_path)
 
