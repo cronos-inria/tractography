@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from nibabel.nifti1 import Nifti1Image
 
 import tractography as tg
@@ -28,6 +29,15 @@ def _expected_quadratic_update(orientation, baseline, epsilon, step_size, gamma)
         np.cos(tangent_norm) * orientation
         + np.sin(tangent_norm) / tangent_norm * tangent
     )
+
+
+@pytest.mark.parametrize("step_size", [0.0, -1.0, np.nan, np.inf, -np.inf])
+def test_algorithm_rejects_invalid_step_size(step_size):
+    """Reject non-positive and non-finite tracking steps at construction."""
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+
+    with pytest.raises(ValueError, match="step_size must be finite and positive"):
+        tg.algorithm.Transport(model, step_size=step_size)
 
 
 def test_transport_update_orientation():

@@ -31,6 +31,17 @@ class BaseAlgorithm(ABC):
     """Abstract interface for algorithms that update orientations."""
 
     def __init__(self, local_model: BaseLocalModel, step_size: float = 1.0):
+        """Initialize shared state for an orientation-update algorithm.
+
+        Args:
+            local_model: Model used to evaluate the local orientation field.
+            step_size: Positive, finite integration step used during tracking.
+
+        Raises:
+            ValueError: If ``step_size`` is not finite and positive.
+        """
+        if not np.isfinite(step_size) or step_size <= 0:
+            raise ValueError("step_size must be finite and positive.")
         self.local_model = local_model
         self.step_size = step_size
 
