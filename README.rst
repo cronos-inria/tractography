@@ -88,24 +88,24 @@ To generate streamlines from the Python package using the diffusion (probabilist
    import tractography as tg
    import nibabel as nib
 
-      # Load the FOD and white-matter mask as images.
-      fod = nib.load("fod.nii.gz")
-      wm = nib.load("wm.nii.gz")
+   # Load the FOD and white-matter mask as images.
+   fod = nib.load("fod.nii.gz")
+   wm = nib.load("wm.nii.gz")
 
-      # Generate seeds and configure a tracking algorithm.
-      seeds = tg.seeds.from_mask(wm, 50000)
-      model = tg.local.RealSymmetricSphericalHarmonics(fod.shape[-1])
-      algorithm = tg.algorithm.Diffusion(
-         model, step_size=0.001, gamma=1.0, noise_variance=0.1
-      )
+   # Generate seeds and configure a tracking algorithm.
+   seeds = tg.seeds.from_mask(wm, 50000)
+   model = tg.local.RealSymmetricSphericalHarmonics(fod.shape[-1])
+   algorithm = tg.algorithm.Diffusion(
+      model, step_size=0.001, gamma=1.0, noise_variance=0.1
+   )
 
-      # Run tractography. The algorithm is passed directly, with no config object.
-      streamlines = tg.tractogram(
-         fod,
-         seeds,
-         wm,
-         algorithm,
-         save_at=0.25,
-         maximum_streamline_length=300.0,
-         batch_size=50000,
-      )
+   # Run tractography. The algorithm is passed directly, with no config object.
+   streamlines = tg.tractogram(
+      fod,
+      seeds,
+      wm,
+      algorithm,
+      save_at=0.25,
+      maximum_streamline_length=300.0,
+      batch_size=50000,
+   )
