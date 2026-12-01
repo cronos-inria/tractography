@@ -2,7 +2,7 @@
 
 A local model maps the coefficients at a location to a value for a given fiber orientation.
 Tracking uses that value and its orientation derivatives to choose and update streamline directions.
-The model coefficients are typically stored in a [field](fields.md), such as the 4D image described in [Image Fields](image-fields.md).
+The model coefficients are typically stored in a [field](../developer/fields.md), such as the 4D image described in [Image Fields](../user/image-fields.md).
 
 ## Models used during tracking
 

@@ -2,7 +2,7 @@
 
 Tracking turns seed positions and directions into streamlines by repeatedly evaluating a local model and updating each direction.
 For most workflows, use the public `tg.tractogram` function, which adapts image inputs and a `BaseAlgorithm` instance to the shared low-level tracker in `tractography.tracking`.
-For algorithm classes and update parameters, see [Base Algorithm](base-algorithm.md) and [Transport Orientation Algorithm](transport-algorithm.md).
+For algorithm classes and update parameters, see [Base Algorithm](../developer/algorithm-interface.md) and [Transport Orientation Algorithm](../concepts/transport-algorithm.md).
 
 ## Generate a tractogram
 
@@ -12,7 +12,7 @@ If the domain is omitted, nonzero image-field voxels define it.
 If the algorithm is omitted, transport is used.
 OpenCL operations create a runtime automatically. To reuse a device context across seed generation and tracking calls, create `tg.opencl.OpenCLRuntime()` and pass it with `runtime=`.
 The example assumes `fod` and `white_matter` are compatible NIfTI images.
-See [Getting Started](../getting_started.md) for a complete example that loads these inputs, runs tracking, and saves the result.
+See [Getting Started](getting-started.md) for a complete example that loads these inputs, runs tracking, and saves the result.
 
 ```python
 import tractography as tg
@@ -21,13 +21,13 @@ seeds = tg.seeds.from_mask(white_matter, 100)
 model = tg.local.RealSymmetricSphericalHarmonics(fod.shape[-1])
 algorithm = tg.algorithm.Transport(model, step_size=0.001, gamma=1.0)
 tractogram = tg.tractogram(
-	fod,
-	seeds,
-	white_matter,
-	algorithm,
-	save_at=0.25,
-	maximum_streamline_length=300.0,
-	batch_size=len(seeds),
+    fod,
+    seeds,
+    white_matter,
+    algorithm,
+    save_at=0.25,
+    maximum_streamline_length=300.0,
+    batch_size=len(seeds),
 )
 ```
 

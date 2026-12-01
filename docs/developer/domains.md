@@ -17,7 +17,7 @@ Use `tg.domain.seed(domain, n_seeds, rng=None)` to generate an `(n_seeds, 8)` fl
 Sampling runs on OpenCL and creates a runtime when one is not supplied. Pass `runtime=` to `tg.domain.seed` or `tg.domain.contains` to reuse an existing `tg.opencl.OpenCLRuntime`.
 Pass an integer, `numpy.random.Generator`, or `None` as `rng` to control reproducibility. A count of zero returns an empty array with shape `(0, 8)`.
 
-For an example using marching cubes to construct the image boundary, see [Image Domains](image-domains.md).
+For a user-facing example, see [Image Domains](../user/image-domains.md).
 
 ## Tetrahedral domains
 

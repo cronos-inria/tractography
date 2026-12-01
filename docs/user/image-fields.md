@@ -1,6 +1,6 @@
 # Image Fields
 
-`tg.field.Image` is an implementation of the field interface described in [Fields](fields.md).
+`tg.field.Image` is an implementation of the field interface described in the [Developer Guide](../developer/fields.md).
 It stores a vector of local parameters at each voxel and evaluates those vectors at world-space points.
 
 ## Image field example

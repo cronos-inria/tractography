@@ -21,6 +21,16 @@ div.col-md-9 img {
     margin: 0 auto;
 }
 
+.nav-link[rel="prev"],
+.nav-link[rel="next"] {
+    display: none;
+}
+
+.navbar-nav li:has(> .nav-link[rel="prev"]),
+.navbar-nav li:has(> .nav-link[rel="next"]) {
+    display: none;
+}
+
 /* Homepage */
 
 body.homepage>div.container>div.row>div.col-md-3 {
