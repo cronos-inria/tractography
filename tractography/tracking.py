@@ -67,6 +67,11 @@ def tractogram(
         creating an OpenCL context.
     """
 
+    if save_at < algorithm.step_size:
+        raise ValueError(
+            "save_at must be greater than or equal to algorithm.step_size."
+        )
+
     seeds = validate_seed_array(seeds)
 
     # Verify the local model and the field are compatible.

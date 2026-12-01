@@ -68,6 +68,37 @@ def test_tractogram_rejects_incompatible_local_model_and_field():
 		)
 
 
+def test_tractogram_rejects_save_interval_smaller_than_step_size():
+	"""Reject intervals the kernel cannot sample without skipping points."""
+	domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1)), np.eye(4)))
+	field = tg.field.Image(Nifti1Image(np.ones((1, 1, 1, 15)), np.eye(4)))
+	algorithm = tg.algorithm.Transport(
+		tg.local.RealSymmetricSphericalHarmonics(15), step_size=0.5
+	)
+
+	with np.testing.assert_raises_regex(
+		ValueError, "save_at must be greater than or equal to algorithm.step_size"
+	):
+		tractogram(
+			algorithm,
+			domain,
+			field,
+			np.empty((0, 8), dtype=np.float32),
+			save_at=0.1,
+		)
+
+	with np.testing.assert_raises_regex(
+		ValueError, "save_at must be greater than or equal to algorithm.step_size"
+	):
+		tg.tractogram(
+			field,
+			np.empty((0, 8), dtype=np.float32),
+			domain,
+			algorithm,
+			save_at=0.1,
+		)
+
+
 def test_tractogram_respects_save_interval_and_maximum_length():
 	"""Sample at save_at intervals and stop when the point buffer is full."""
 	domain = tg.domain.Image(

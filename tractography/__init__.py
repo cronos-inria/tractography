@@ -459,6 +459,10 @@ def tractogram(
     else:
         _validate_algorithm(algorithm)
         tracking_algorithm = algorithm
+    if save_at < tracking_algorithm.step_size:
+        raise ValueError(
+            "save_at must be greater than or equal to algorithm.step_size."
+        )
     if tracking_algorithm.local_model.n_parameters != tracking_field.n_parameters:
         raise ValueError(
             "Algorithm local model parameter count does not match the field: "
