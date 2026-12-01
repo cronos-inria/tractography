@@ -55,7 +55,11 @@ def validate_seed_array(seeds: npt.ArrayLike) -> npt.NDArray[np.float32]:
 
 
 def from_surface(
-    surface: nimesh.Mesh, n_seeds: int, cone_angle: float = 0
+    surface: nimesh.Mesh,
+    n_seeds: int,
+    cone_angle: float = 0,
+    *,
+    rng: utils.RNGInput = None,
 ) -> npt.NDArray[np.float32]:
     """Generate seeds from a surface
 
@@ -71,6 +75,7 @@ def from_surface(
             lh.white from FreeSurfer.
         n_seeds: The number of seeds to generate.
         cone_angle: The opening angle of the cone in degrees.
+        rng: Integer seed, NumPy generator, or ``None`` for random sampling.
 
     Return:
         An array of shape ``(n_seeds, 8)`` suitable for tractography.
@@ -94,9 +99,9 @@ def from_surface(
         )
         / 2
     )
-    rng = np.random.default_rng()
+    rng = utils.as_rng(rng)
     indices = rng.choice(len(triangles), size=n_seeds, p=areas / np.sum(areas))
-    barycentric = _random_barycentric_coordinates(n_seeds)
+    barycentric = _random_barycentric_coordinates(n_seeds, rng)
     triangle_indices = triangles[indices]
     triangle_vertices = vertices[triangle_indices]
     locations = np.sum(triangle_vertices * barycentric[..., None], axis=1)
@@ -111,7 +116,12 @@ def from_surface(
     return _from_components(locations, orientations)
 
 
-def from_mask(mask: Nifti1Image, n_seeds: int) -> npt.NDArray[np.float32]:
+def from_mask(
+    mask: Nifti1Image,
+    n_seeds: int,
+    *,
+    rng: utils.RNGInput = None,
+) -> npt.NDArray[np.float32]:
     """Generate seeds from a 3D mask
 
     The seeds are generated uniformly inside voxels with non-zero
@@ -120,6 +130,7 @@ def from_mask(mask: Nifti1Image, n_seeds: int) -> npt.NDArray[np.float32]:
     Args:
         mask: The Nifti1Image containing the mask.
         n_seeds: The number of seeds to generate.
+        rng: Integer seed, NumPy generator, or ``None`` for random sampling.
 
     Return:
         An array of shape ``(n_seeds, 8)`` suitable for tractography.
@@ -131,12 +142,13 @@ def from_mask(mask: Nifti1Image, n_seeds: int) -> npt.NDArray[np.float32]:
 
     # Get the non-zero voxels and generate random points inside them.
     voxels = np.array(list(zip(*np.nonzero(mask.get_fdata()))))
-    indices = np.random.randint(len(voxels), size=n_seeds)
-    locations_voxel = voxels[indices] + np.random.rand(n_seeds, 3) - [0.5, 0.5, 0.5]
+    rng = utils.as_rng(rng)
+    indices = rng.integers(len(voxels), size=n_seeds)
+    locations_voxel = voxels[indices] + rng.random((n_seeds, 3)) - [0.5, 0.5, 0.5]
     locations = nib.affines.apply_affine(mask.affine, locations_voxel)
 
     # The orientation are uniformly distributed on the sphere.
-    orientations = np.random.randn(n_seeds, 3)
+    orientations = rng.standard_normal((n_seeds, 3))
     orientations /= np.linalg.norm(orientations, axis=1, keepdims=True)
 
     return _from_components(locations, orientations)
@@ -147,6 +159,7 @@ def from_fod(
     n_seeds: int,
     use_opencl: bool = True,
     *,
+    rng: utils.RNGInput = None,
     runtime: OpenCLRuntime | None = None,
 ) -> npt.NDArray[np.float32]:
     """Generate seeds from fibre orientation distributions (FOD)
@@ -160,6 +173,7 @@ def from_fod(
         n_seeds: The number of seeds to generate.
         use_opencl: If True, the seeds will be generated using the OpenCL
             implementation which can run on GPU.
+        rng: Integer seed, NumPy generator, or ``None`` for random sampling.
         runtime: Optional runtime to reuse. One is created when omitted and
             ``use_opencl`` is True.
 
@@ -170,6 +184,7 @@ def from_fod(
 
     if n_seeds == 0:
         return np.empty((0, 8), dtype=np.float32)
+    rng = utils.as_rng(rng)
 
     if use_opencl:
         if runtime is None:
@@ -182,7 +197,9 @@ def from_fod(
         inline_fod = fod.get_fdata()[mask].astype(np.float32)
         affine = fod.affine.astype(np.float32)
 
-        randoms = np.random.randint(4294967295, size=(n_seeds, 2)).astype(np.uint32)
+        randoms = rng.integers(
+            0, np.iinfo(np.uint32).max, size=(n_seeds, 2), dtype=np.uint32
+        )
 
         fod_buffer = runtime.buffer_from_array(inline_fod, BufferAccess.READ_ONLY)
         indices_buffer = runtime.buffer_from_array(indices, BufferAccess.READ_ONLY)
@@ -218,8 +235,8 @@ def from_fod(
     else:
         # Get the non-zero voxels.
         voxels = np.array(list(zip(*np.nonzero(np.any(fod.get_fdata() != 0, axis=-1)))))
-        indices = np.random.randint(len(voxels), size=n_seeds)
-        locations_voxel = voxels[indices] + np.random.rand(n_seeds, 3) - [0.5, 0.5, 0.5]
+        indices = rng.integers(len(voxels), size=n_seeds)
+        locations_voxel = voxels[indices] + rng.random((n_seeds, 3)) - [0.5, 0.5, 0.5]
         locations = nib.affines.apply_affine(fod.affine, locations_voxel)
 
         # Preprare discretization of the ODFs.
@@ -234,7 +251,7 @@ def from_fod(
             local = fod.get_fdata()[tuple(voxel)]
             values = np.dot(ishtmtx, local)
             cumsum = np.cumsum(np.maximum(values, 0.0))
-            i = np.searchsorted(cumsum, np.random.rand() * cumsum[-1])
+            i = np.searchsorted(cumsum, rng.random() * cumsum[-1])
             orientations.append(vertices[i])
 
         return _from_components(locations, orientations)
@@ -312,9 +329,9 @@ def _triangle_normals(vs, ts):
     return ns
 
 
-def _random_barycentric_coordinates(n):
+def _random_barycentric_coordinates(n, rng: np.random.Generator):
     """Generate n random points uniformly in a triangle"""
-    a, b = np.random.rand(2, n)
+    a, b = rng.random((2, n))
     to_update = a + b > 1
     a[to_update] = 1 - a[to_update]
     b[to_update] = 1 - b[to_update]

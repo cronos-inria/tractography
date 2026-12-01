@@ -18,7 +18,7 @@ algorithm = tg.algorithm.Diffusion(
     step_size=0.001,
     gamma=1.0,
     noise_variance=0.1,
-    seed=1234,
+    rng=1234,
 )
 
 local_models = np.zeros((1, model.n_parameters), dtype=np.float32)
@@ -35,9 +35,9 @@ updated_opencl = tg.algorithm.update_orientation(
 ```
 
 `step_size`, `gamma`, and `noise_variance` default to `0.001`, `1.0`, and `0.1`, respectively.
-`seed` is optional.
+`rng` accepts an integer seed, a `numpy.random.Generator`, or `None`.
 The NumPy implementation uses a NumPy random generator, while the OpenCL implementation derives one MWC64X state per work item on the device from a seed drawn by the algorithm instance.
-A supplied seed makes newly constructed instances reproducible when they make the same sequence of calls on the same backend.
+A supplied RNG makes newly constructed instances reproducible when they make the same sequence of calls on the same backend.
 NumPy and OpenCL use different random-number generators, so their sampled updates are not expected to match exactly.
 
 ## Update rule

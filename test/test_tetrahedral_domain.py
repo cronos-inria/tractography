@@ -213,7 +213,7 @@ def test_tetrahedral_opencl_locator_matches_cpu_and_samples_boundary():
         tg.domain.locate(bipyramid, across_shared_face, hints=[0]), expected_neighbor
     )
 
-    seeds = tg.domain.seed(domain, 32, rng_seed=123)
+    seeds = tg.domain.seed(domain, 32, rng=123)
     assert seeds.shape == (32, 8)
     assert np.all(domain.locate(seeds[:, :3]) >= 0)
     np.testing.assert_allclose(np.linalg.norm(seeds[:, 4:7], axis=1), 1.0, atol=1e-6)

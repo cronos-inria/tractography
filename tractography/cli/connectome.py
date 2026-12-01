@@ -34,6 +34,7 @@ def main(
     distance_upper_bound: float = _DISTANCE_UPPER_BOUND,
     maximum_streamline_length: float = _MAXIMUM_STREAMLINE_LENGTH,
     minimum_streamline_length: float = _MINIMUM_STREAMLINE_LENGTH,
+    rng: int | None = None,
 ) -> None:
     """Load file inputs, call :func:`tractography.connectome`, and save output."""
     field = cast(Nifti1Image, nib.loadsave.load(field_path))
@@ -43,7 +44,11 @@ def main(
         if segmentation_path is not None
         else None
     )
-    tracking_algorithm = cli_utils.make_tracking_algorithm(field, algorithm)
+    tracking_algorithm = (
+        cli_utils.make_tracking_algorithm(field, algorithm)
+        if rng is None
+        else cli_utils.make_tracking_algorithm(field, algorithm, rng)
+    )
     matrix, labels = tg.connectome(
         field,
         n_seeds,
@@ -53,6 +58,7 @@ def main(
         distance_upper_bound=distance_upper_bound,
         maximum_streamline_length=maximum_streamline_length,
         minimum_streamline_length=minimum_streamline_length,
+        **({} if rng is None else {"rng": rng}),
     )
     save_npz(connectome_path, csr_matrix(matrix))
     if segmentation is not None:
@@ -69,6 +75,7 @@ def add_parser(subparsers):
     cli_utils.add_n_seeds_argument(parser)
     cli_utils.add_domain_argument(parser)
     cli_utils.add_algorithm_argument(parser)
+    cli_utils.add_rng_argument(parser)
     parser.add_argument(
         "--segmentation", dest="segmentation_path", type=Path,
         help="optional 3D region-label NIfTI image",

@@ -31,7 +31,9 @@ class TestFromSurface:
         triangles = np.array([[0, 1, 2]])
         surface = Surface(vertices, triangles)
 
-        seeds = tg.seeds.from_surface(surface, 10)
+        seeds = tg.seeds.from_surface(surface, 10, rng=7)
+        repeated = tg.seeds.from_surface(surface, 10, rng=7)
+        np.testing.assert_array_equal(seeds, repeated)
 
         # Seeds use one homogeneous eight-column representation.
         assert seeds.shape == (10, 8)
@@ -71,10 +73,14 @@ class TestFromODF:
         """Test the simplest use-case"""
 
         fod, wm, _ = test.data.cross()
-        seeds = tg.seeds.from_mask(wm, 1000)
+        seeds = tg.seeds.from_mask(wm, 1000, rng=123)
+        repeated = tg.seeds.from_mask(wm, 1000, rng=np.random.default_rng(123))
+        np.testing.assert_array_equal(seeds, repeated)
 
-        seeds = tg.seeds.from_fod(fod, 10000, use_opencl=False)
+        seeds = tg.seeds.from_fod(fod, 10000, use_opencl=False, rng=456)
         assert seeds.shape == (10000, 8)
+        repeated = tg.seeds.from_fod(fod, 10000, use_opencl=False, rng=456)
+        np.testing.assert_array_equal(seeds, repeated)
 
         # Test simple saving and loading to .tck.
         seeds_path = tmp_path / "cross-seeds-from-fod.tck"

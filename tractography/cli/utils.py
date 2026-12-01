@@ -99,20 +99,33 @@ def load_domain(domain_path: Path | None) -> DomainInput | None:
 
 
 def make_tracking_algorithm(
-    field: Nifti1Image, algorithm: tg.algorithm.Algorithm
+    field: Nifti1Image,
+    algorithm: tg.algorithm.Algorithm,
+    rng: tg.utils.RNGInput = None,
 ) -> tg.BaseAlgorithm:
     """Construct the selected algorithm using the public constructor defaults."""
     local_model = tg.local.from_shape(field.shape)
+    rng_options = {} if rng is None else {"rng": rng}
 
     if algorithm == tg.algorithm.Algorithm.TRANSPORT:
         return tg.algorithm.Transport(local_model)
     if algorithm == tg.algorithm.Algorithm.DETERMINISTIC:
         return tg.algorithm.Deterministic(local_model)
     if algorithm == tg.algorithm.Algorithm.DIFFUSION:
-        return tg.algorithm.Diffusion(local_model)
+        return tg.algorithm.Diffusion(local_model, **rng_options)
     if algorithm == tg.algorithm.Algorithm.PROBABILISTIC:
-        return tg.algorithm.Probabilistic(local_model)
+        return tg.algorithm.Probabilistic(local_model, **rng_options)
     raise ValueError(f"Unsupported tracking algorithm: {algorithm}")
+
+
+def add_rng_argument(parser: argparse.ArgumentParser) -> None:
+    """Add the common integer RNG seed option to a command parser."""
+    parser.add_argument(
+        "--rng",
+        type=int,
+        default=argparse.SUPPRESS,
+        help="integer seed for reproducible random sampling and algorithm updates",
+    )
 
 
 def _non_negative_int(value: str) -> int:

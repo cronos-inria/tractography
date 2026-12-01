@@ -73,6 +73,7 @@ def main(
     maximum_streamline_length: float = _MAXIMUM_STREAMLINE_LENGTH,
     minimum_streamline_length: float = _MINIMUM_STREAMLINE_LENGTH,
     batch_size: int = _BATCH_SIZE,
+    rng: int | None = None,
 ) -> None:
     """Load file inputs and delegate tracking to :func:`tractography.tractogram`.
 
@@ -82,7 +83,11 @@ def main(
     """
     field = cast(Nifti1Image, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
-    tracking_algorithm = cli_utils.make_tracking_algorithm(field, algorithm)
+    tracking_algorithm = (
+        cli_utils.make_tracking_algorithm(field, algorithm)
+        if rng is None
+        else cli_utils.make_tracking_algorithm(field, algorithm, rng)
+    )
     if tractogram_path.suffix.lower() == ".trx":
         if seeds_path is None:
             seed_count = _N_SEEDS
@@ -94,7 +99,11 @@ def main(
             raise ValueError("The number of seeds must be non-negative.")
         components = _tracking_components(field, tracking_algorithm, domain)
         if seed_count is not None:
-            seeds = tg.domain_module.seed(components.domain, seed_count)
+            seeds = (
+                tg.domain_module.seed(components.domain, seed_count)
+                if rng is None
+                else tg.domain_module.seed(components.domain, seed_count, rng=rng)
+            )
         else:
             assert isinstance(seeds_path, Path)
             seeds = tg.seeds.load(seeds_path)
@@ -126,6 +135,7 @@ def main(
         maximum_streamline_length=maximum_streamline_length,
         minimum_streamline_length=minimum_streamline_length,
         batch_size=batch_size,
+        **({} if rng is None else {"rng": rng}),
     )
     nib.streamlines.tck.TckFile(result).save(tractogram_path)
 
@@ -238,6 +248,7 @@ def add_parser(subparsers):
     )
     cli_utils.add_domain_argument(parser)
     cli_utils.add_algorithm_argument(parser)
+    cli_utils.add_rng_argument(parser)
     parser.add_argument(
         "--save-at", type=float, default=_SAVE_AT,
         help="distance interval between saved streamline points",

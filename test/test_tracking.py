@@ -144,7 +144,7 @@ def test_tractogram_accepts_diffusion_algorithm():
 		step_size=1.0,
 		gamma=0.0,
 		noise_variance=0.0,
-		seed=1234,
+		rng=1234,
 	)
 	seeds = np.array([[0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0]], dtype=np.float32)
 
@@ -172,7 +172,7 @@ def test_tod_accumulates_boundary_seeded_track_orientations():
 		step_size=0.1,
 		gamma=0.0,
 		noise_variance=0.0,
-		seed=1234,
+		rng=1234,
 	)
 
 	result = tg.tracking.tod(

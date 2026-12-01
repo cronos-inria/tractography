@@ -7,6 +7,7 @@ import numpy as np
 import pyopencl.cltypes as clt
 from scipy.optimize import minimize
 
+from . import utils
 from .local import BaseLocalModel, Orientations
 from .utils import cart2sph
 from .opencl import BufferAccess, OpenCLRuntime
@@ -172,7 +173,8 @@ class Diffusion(BaseAlgorithm):
         step_size: Integration time step.
         gamma: Drift and noise scaling factor.
         noise_variance: Variance of the stochastic tangent-plane term.
-        seed: Optional seed controlling the NumPy and OpenCL random streams.
+        rng: Integer seed, NumPy generator, or ``None`` for the NumPy and
+            OpenCL random streams.
     """
 
     def __init__(
@@ -181,12 +183,12 @@ class Diffusion(BaseAlgorithm):
         step_size: float = 0.001,
         gamma: float = 1.0,
         noise_variance: float = 0.1,
-        seed: int | None = None,
+        rng: utils.RNGInput = None,
     ):
         super().__init__(local_model, step_size=step_size)
         self.gamma = gamma
         self.noise_variance = noise_variance
-        self._rng = np.random.default_rng(seed)
+        self._rng = utils.as_rng(rng)
 
     def get_source(self) -> str:
         """Return the OpenCL source for the diffusion orientation update."""
@@ -288,7 +290,8 @@ class Probabilistic(BaseAlgorithm):
         local_model: Model whose nonnegative value defines the sampling density.
         n_samples: Number of candidate directions drawn per input orientation.
         max_angle: Radius of the spherical sampling cap, in radians.
-        seed: Optional seed controlling the NumPy and OpenCL random streams.
+        rng: Integer seed, NumPy generator, or ``None`` for the NumPy and
+            OpenCL random streams.
         step_size: Inherited tracking step size; it does not affect sampling.
     """
 
@@ -297,7 +300,7 @@ class Probabilistic(BaseAlgorithm):
         local_model: BaseLocalModel,
         n_samples: int = 64,
         max_angle: float = np.pi / 12,
-        seed: int | None = None,
+        rng: utils.RNGInput = None,
         step_size: float = 0.25,
     ):
         super().__init__(local_model, step_size=step_size)
@@ -307,7 +310,7 @@ class Probabilistic(BaseAlgorithm):
             raise ValueError("max_angle must be finite and between 0 and pi")
         self.n_samples = int(n_samples)
         self.max_angle = float(max_angle)
-        self._rng = np.random.default_rng(seed)
+        self._rng = utils.as_rng(rng)
 
     def get_source(self) -> str:
         """Return the OpenCL source for probabilistic orientation sampling."""

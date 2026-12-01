@@ -40,7 +40,7 @@ class TestExactSolutions:
             step_size=step_size,
             gamma=1.0,
             noise_variance=0.0,
-            seed=0,
+            rng=0,
         )
         streamlines = tg.tractogram(
             fod,

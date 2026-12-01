@@ -13,9 +13,9 @@ IDs are domain-specific and may be passed back as `hints` for a subsequent query
 The instance method `domain.contains(points)` derives its Boolean results from `domain.locate(points) >= 0`.
 
 Domains also provide a boundary mesh to `BaseDomain`. The shared boundary sampler chooses triangles proportional to surface area, samples uniformly within each selected triangle, and points seed orientations inward. Boundary triangle winding must therefore produce outward-facing normals.
-Use `tg.domain.seed(domain, n_seeds, rng_seed=None)` to generate an `(n_seeds, 8)` float32 array from that boundary.
+Use `tg.domain.seed(domain, n_seeds, rng=None)` to generate an `(n_seeds, 8)` float32 array from that boundary.
 Sampling runs on OpenCL and creates a runtime when one is not supplied. Pass `runtime=` to `tg.domain.seed` or `tg.domain.contains` to reuse an existing `tg.opencl.OpenCLRuntime`.
-The optional `rng_seed` makes the sample reproducible, and a count of zero returns an empty array with shape `(0, 8)`.
+Pass an integer, `numpy.random.Generator`, or `None` as `rng` to control reproducibility. A count of zero returns an empty array with shape `(0, 8)`.
 
 For an example using marching cubes to construct the image boundary, see [Image Domains](image-domains.md).
 
