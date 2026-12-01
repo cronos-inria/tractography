@@ -1,5 +1,5 @@
 from . import algorithm as algorithm_module
-from . import connectivity, data, domain as domain_module
+from . import data, domain as domain_module
 from . import field as field_module
 from .opencl import OpenCLRuntime
 from . import local, nifti, seeds, tracking, utils
