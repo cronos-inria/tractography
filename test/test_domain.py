@@ -156,7 +156,9 @@ def test_domain_seed_samples_interior_points_with_inward_orientations():
         Nifti1Image(np.ones((5, 5, 5), dtype=np.uint8), np.eye(4))
     )
 
-    seeds = tg.domain.seed(domain, 64, rng_seed=123)
+    seeds = tg.domain.seed(domain, 64, rng=123)
+    repeated = tg.domain.seed(domain, 64, rng=np.random.default_rng(123))
+    np.testing.assert_array_equal(seeds, repeated)
 
     assert seeds.shape == (64, 8)
     assert seeds.dtype == np.float32

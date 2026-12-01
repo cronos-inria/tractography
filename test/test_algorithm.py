@@ -201,8 +201,10 @@ def test_diffusion_update_orientation_is_seeded_and_normalized():
         dtype=np.float32,
     )
     model = tg.local.RealSymmetricSphericalHarmonics(15)
-    first = tg.algorithm.Diffusion(model, noise_variance=1.0, seed=1234)
-    second = tg.algorithm.Diffusion(model, noise_variance=1.0, seed=1234)
+    first = tg.algorithm.Diffusion(model, noise_variance=1.0, rng=1234)
+    second = tg.algorithm.Diffusion(
+        model, noise_variance=1.0, rng=np.random.default_rng(1234)
+    )
 
     first_result = tg.algorithm.update_orientation(first, parameters, orientations)
     second_result = tg.algorithm.update_orientation(second, parameters, orientations)
@@ -226,19 +228,22 @@ def test_probabilistic_update_samples_density_within_cap():
     )
     model = tg.local.DiffusionTensorImaging()
     numpy_algorithm = tg.algorithm.Probabilistic(
-        model, n_samples=128, max_angle=max_angle, seed=1234
+        model, n_samples=128, max_angle=max_angle, rng=1234
     )
     numpy_repeat = tg.algorithm.Probabilistic(
-        model, n_samples=128, max_angle=max_angle, seed=1234
+        model,
+        n_samples=128,
+        max_angle=max_angle,
+        rng=np.random.default_rng(1234),
     )
     numpy_result = numpy_algorithm.update_orientation(parameters, orientations)
     numpy_repeat_result = numpy_repeat.update_orientation(parameters, orientations)
 
     opencl_algorithm = tg.algorithm.Probabilistic(
-        model, n_samples=128, max_angle=max_angle, seed=5678
+        model, n_samples=128, max_angle=max_angle, rng=5678
     )
     opencl_repeat = tg.algorithm.Probabilistic(
-        model, n_samples=128, max_angle=max_angle, seed=5678
+        model, n_samples=128, max_angle=max_angle, rng=5678
     )
     opencl_result = tg.algorithm.update_orientation(
         opencl_algorithm, parameters, orientations

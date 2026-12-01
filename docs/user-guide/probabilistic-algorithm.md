@@ -17,7 +17,7 @@ algorithm = tg.algorithm.Probabilistic(
     model,
     n_samples=64,
     max_angle=np.pi / 12,
-    seed=1234,
+    rng=1234,
 )
 
 local_models = np.zeros((1, model.n_parameters), dtype=np.float32)
@@ -35,9 +35,9 @@ updated_opencl = tg.algorithm.update_orientation(
 
 `n_samples` defaults to 64 candidates per input direction.
 `max_angle` defaults to $\pi/12$ radians (15 degrees) and defines the radius of the spherical cap around the current orientation.
-`seed` is optional.
+`rng` accepts an integer seed, a `numpy.random.Generator`, or `None`.
 The NumPy implementation uses a NumPy random generator, while OpenCL derives a device-side random state from a seed drawn by the algorithm instance.
-A supplied seed makes newly constructed instances reproducible when they make the same sequence of calls on the same backend.
+A supplied RNG makes newly constructed instances reproducible when they make the same sequence of calls on the same backend.
 NumPy and OpenCL use different random-number generators, so their samples are not expected to match exactly.
 
 ## Sampling rule

@@ -6,6 +6,7 @@ import nibabel as nib
 import nimesh
 
 import tractography as tg
+from . import utils as cli_utils
 
 _DESCRIPTION = """
 Generate tractography seeds from a triangular surface or from
@@ -91,6 +92,7 @@ def add_parser(subparsers):
     subsubparser.add_argument(
         "--cone-angle", type=float, default=0.0, help=_CONE_ANGLE_HELP
     )
+    cli_utils.add_rng_argument(subsubparser)
     subsubparser.set_defaults(func=from_surface)
 
     # Add the subsubparser to generate seeds from FODs.
@@ -100,4 +102,5 @@ def add_parser(subparsers):
     subsubparser.add_argument("fod_path", type=Path, help=_FOD_PATH_HELP)
     subsubparser.add_argument("n_seeds", type=int, help=_N_SEEDS_HELP)
     subsubparser.add_argument("seeds_path", type=Path, help=_SEEDS_PATH_HELP)
+    cli_utils.add_rng_argument(subsubparser)
     subsubparser.set_defaults(func=from_fod)

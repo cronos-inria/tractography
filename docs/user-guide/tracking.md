@@ -7,6 +7,7 @@ For algorithm classes and update parameters, see [Base Algorithm](base-algorithm
 ## Generate a tractogram
 
 The public function accepts a field or FOD image, an optional domain, an optional algorithm, and an `(n_seeds, 8)` seed array or seed count.
+Pass `rng=` to control generated boundary seeds with an integer, `numpy.random.Generator`, or `None`. This boundary RNG is independent of the algorithm RNG supplied when constructing `Diffusion` or `Probabilistic`.
 If the domain is omitted, nonzero image-field voxels define it.
 If the algorithm is omitted, transport is used.
 OpenCL operations create a runtime automatically. To reuse a device context across seed generation and tracking calls, create `tg.opencl.OpenCLRuntime()` and pass it with `runtime=`.
@@ -45,6 +46,7 @@ The `BaseAlgorithm` instance controls orientation updates and the integration st
 The optional `domain` argument supplies the tracking domain; otherwise, the nonzero FOD voxels define it.
 The Python function returns an in-memory tractogram.
 The CLI can write `.trx` output incrementally in configured seed batches, without collecting the entire tractogram in RAM.
+The tracking and seed-generation CLI commands accept `--rng INTEGER` to make generated seeds and stochastic algorithm updates reproducible.
 
 ## Low-level tracking function
 

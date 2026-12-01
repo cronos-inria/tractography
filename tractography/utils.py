@@ -1,6 +1,19 @@
 import numpy as np
 from numpy.typing import NDArray
 import scipy
+from typing import TypeAlias
+
+RNGInput: TypeAlias = int | np.random.Generator | None
+
+
+def as_rng(rng: RNGInput = None) -> np.random.Generator:
+    """Return the supplied generator or construct one from an integer seed."""
+    return np.random.default_rng(rng)
+
+
+def rng_uint32(rng: RNGInput = None) -> int:
+    """Draw a uint32-compatible seed from an RNG input."""
+    return int(as_rng(rng).integers(0, 2**32))
 
 
 def cart2sph(x, y, z):

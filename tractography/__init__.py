@@ -33,6 +33,7 @@ def connectome(
     maximum_streamline_length: float = 300.0,
     minimum_streamline_length: float = 0.0,
     runtime: OpenCLRuntime | None = None,
+    rng: utils.RNGInput = None,
 ) -> tuple[csr_matrix | npt.NDArray, npt.NDArray]:
     """Generate a boundary or region connectome.
 
@@ -62,6 +63,7 @@ def connectome(
         minimum_streamline_length: Minimum propagated distance for a track to
             contribute to the connectome.
         runtime: Optional OpenCL runtime to reuse. One is created when omitted.
+        rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
     """
 
     if not isinstance(n_seeds, (int, np.integer)) or n_seeds < 0:
@@ -156,6 +158,7 @@ def connectome(
         maximum_streamline_length=maximum_streamline_length,
         minimum_streamline_length=minimum_streamline_length,
         runtime=runtime,
+        rng=rng,
     )
 
     if labels is None:
@@ -203,6 +206,7 @@ def tod(
     *,
     maximum_streamline_length: float = 300.0,
     runtime: OpenCLRuntime | None = None,
+    rng: utils.RNGInput = None,
 ) -> Nifti1Image:
     """Estimate a track-orientation distribution (TOD) from a field.
 
@@ -224,6 +228,7 @@ def tod(
             the local model inferred from the field's parameter count.
         maximum_streamline_length: Maximum propagation distance.
         runtime: Optional OpenCL runtime to reuse. One is created when omitted.
+        rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
 
     Returns:
         A NIfTI image with 45 real, symmetric spherical-harmonic TOD
@@ -347,6 +352,7 @@ def tod(
         n_seeds,
         maximum_streamline_length=maximum_streamline_length,
         runtime=runtime,
+        rng=rng,
     )
 
 
@@ -361,6 +367,7 @@ def tractogram(
     minimum_streamline_length: float = 0.0,
     batch_size: int = 50000,
     runtime: OpenCLRuntime | None = None,
+    rng: utils.RNGInput = None,
 ) -> Tractogram:
     """Generate streamlines from a NIfTI image or an existing field.
 
@@ -403,6 +410,8 @@ def tractogram(
         batch_size: Maximum seeds passed to each low-level tracking call.
         runtime: Optional OpenCL runtime to reuse across seed generation and
             tracking. One is created when omitted.
+        rng: Integer seed, NumPy generator, or ``None`` for generated boundary
+            seeds. It does not control the algorithm's stochastic updates.
 
     Returns:
         A NiBabel tractogram whose points are in the field/domain world
@@ -504,7 +513,9 @@ def tractogram(
     if isinstance(seeds, (int, np.integer)):
         if runtime is None:
             runtime = OpenCLRuntime()
-        seeds = domain_module.seed(tracking_domain, n_seeds, runtime=runtime)
+        seeds = domain_module.seed(
+            tracking_domain, n_seeds, rng=rng, runtime=runtime
+        )
     if len(seeds) == 0:
         return Tractogram([], affine_to_rasmm=np.eye(4))
     if runtime is None:

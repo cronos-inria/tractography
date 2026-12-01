@@ -59,9 +59,9 @@ The boundary and seed coordinates use world-space millimeters.
 Seed generation runs on OpenCL and creates a runtime when one is not supplied. Pass `runtime=` to reuse an existing runtime.
 
 ```python
-# Generate 1,000 boundary seeds. The optional RNG seed makes the sampling
+# Generate 1,000 boundary seeds. The optional RNG input makes the sampling
 # reproducible on the same OpenCL implementation.
-seeds = tg.domain.seed(domain, n_seeds=1000, rng_seed=42)
+seeds = tg.domain.seed(domain, n_seeds=1000, rng=42)
 
 print(seeds[0, :3])
 print(seeds[0, 4:7])

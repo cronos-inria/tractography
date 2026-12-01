@@ -14,7 +14,7 @@ class TestExactSolutions:
         algorithm = tg.algorithm.Probabilistic(
             tg.local.RealSymmetricSphericalHarmonics(45),
             max_angle=0.0,
-            seed=0,
+            rng=0,
         )
         initial = np.asarray([tg.utils.sph2cart(0.5, 0.12, 1.0)])
         coefficients = u0u3_coefficients()[np.newaxis, :]

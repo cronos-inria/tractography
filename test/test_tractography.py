@@ -41,9 +41,19 @@ class TestTOD:
     def test_tod_from_image_field_uses_defaults(self):
         fod, _, _ = test.data.cross()
         result = tg.tod(
-            tg.field.Image(fod), n_seeds=16, maximum_streamline_length=2.0
+            tg.field.Image(fod),
+            n_seeds=16,
+            maximum_streamline_length=2.0,
+            rng=19,
         )
         assert result.shape == fod.shape[:3] + (45,)
+        repeated = tg.tod(
+            tg.field.Image(fod),
+            n_seeds=16,
+            maximum_streamline_length=2.0,
+            rng=19,
+        )
+        np.testing.assert_allclose(result.get_fdata(), repeated.get_fdata())
 
     def test_tod_accepts_spatialimage_domain_with_custom_field(self):
         class CustomField(tg.field.BaseField):
@@ -102,8 +112,18 @@ class TestTractography:
             fod,
             8,
             maximum_streamline_length=2.0,
+            rng=123,
         )
         assert len(result) == 8
+
+        repeated = tg.tractogram(
+            fod,
+            8,
+            maximum_streamline_length=2.0,
+            rng=np.random.default_rng(123),
+        )
+        for first, second in zip(result.streamlines, repeated.streamlines):
+            np.testing.assert_array_equal(first, second)
 
     def test_field_and_explicit_domain(self):
         fod, seed_mask, _ = test.data.cross()
@@ -232,6 +252,18 @@ class TestConnectome:
         assert isinstance(matrix, csr_matrix)
         assert matrix.shape == (len(labels), len(labels))
         np.testing.assert_array_equal(labels, np.arange(len(labels)))
+
+    def test_boundary_rng_reproduces_connectome_with_stateless_algorithm(self):
+        fod, _, _ = test.data.cross()
+        options = dict(
+            n_seeds=32,
+            maximum_streamline_length=2.0,
+            rng=17,
+        )
+        first, _ = tg.connectome(fod, **options)
+        repeated, _ = tg.connectome(fod, **options)
+
+        np.testing.assert_array_equal(first.toarray(), repeated.toarray())
 
     def test_cross_deterministic(self):
         """Test that the connectivity matrix from the deterministic algorithm has the expected shape and labels"""

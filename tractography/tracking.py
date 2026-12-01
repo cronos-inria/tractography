@@ -12,7 +12,7 @@ from .domain import BaseDomain
 from .field import BaseField
 from .opencl import BufferAccess, OpenCLRuntime
 from .seeds import validate_seed_array
-from .utils import normalize_odf
+from .utils import RNGInput, normalize_odf, rng_uint32
 
 
 def tractogram(
@@ -187,6 +187,8 @@ def tod(
     n_seeds: int,
     maximum_streamline_length: float = 300.0,
     runtime: OpenCLRuntime | None = None,
+    *,
+    rng: RNGInput = None,
 ) -> Nifti1Image:
     """Estimate a track orientation distribution (TOD) as SH coefficients.
 
@@ -201,6 +203,7 @@ def tod(
         field: Spatial field of local-model parameters.
         image: Three-dimensional image describing the output grid and affine.
         n_seeds: Number of boundary-seeded tracks to generate.
+        rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
         maximum_streamline_length: Maximum propagation distance, in the
             coordinate units used by the domain and field.
         runtime: Optional runtime to reuse. One is created when omitted.
@@ -253,7 +256,8 @@ def tod(
         DOMAIN_ARGS,
         FIELD_ARGS,
         ALGORITHM_ARGS,
-        uint rng_seed,
+        uint boundary_rng_seed,
+        uint algorithm_rng_seed,
         uint n_seeds,
         const uint4 output_dims,
         __global const float4* output_inverse_affine,
@@ -266,14 +270,15 @@ def tod(
         FIELD_BUILD(field);
         ALGORITHM_BUILD(algorithm);
 
-        uint2 rng_state = rng_init(rng_seed, gid);
+        uint2 boundary_rng_state = rng_init(boundary_rng_seed, gid);
+        uint2 algorithm_rng_state = rng_init(algorithm_rng_seed, gid);
         float3 point;
         float3 initial_orientation;
         uint start_triangle;
         float3 start_barycentric;
         domain_sample_boundary(
             domain.boundary,
-            &rng_state,
+            &boundary_rng_state,
             &point,
             &initial_orientation,
             &start_triangle,
@@ -345,7 +350,7 @@ def tod(
             }
 
             orientation = algorithm_update_orientation(
-                algorithm, local_model, orientation, &rng_state);
+                algorithm, local_model, orientation, &algorithm_rng_state);
             if (!all(isfinite(orientation)) || length(orientation) < 0.5f) break;
             point += algorithm.step_size * orientation.xyz;
         }
@@ -372,6 +377,7 @@ def tod(
     )
     args = domain.get_args(runtime) + field.get_args(runtime) + algorithm.get_args()
     args += [
+        clt.uint(rng_uint32(rng)),
         clt.uint(algorithm.get_rng_seed()),
         clt.uint(n_seeds),
         output_dims,
@@ -396,6 +402,8 @@ def connectome(
     maximum_streamline_length: float = 300.0,
     minimum_streamline_length: float = 0.0,
     runtime: OpenCLRuntime | None = None,
+    *,
+    rng: RNGInput = None,
 ) -> csr_matrix:
     """Estimate an asymmetric, piecewise-linear boundary connectome.
 
@@ -415,6 +423,7 @@ def connectome(
         domain: Tracking domain and boundary surface used for seed generation.
         field: Spatial local-model field.
         n_seeds: Number of boundary-seeded tracks to generate.
+        rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
         maximum_streamline_length: Maximum propagation distance, in the
             coordinate units used by the domain and field.
         minimum_streamline_length: Minimum distance actually propagated for a
@@ -471,7 +480,8 @@ def connectome(
         DOMAIN_ARGS,
         FIELD_ARGS,
         ALGORITHM_ARGS,
-        uint rng_seed,
+        uint boundary_rng_seed,
+        uint algorithm_rng_seed,
         uint n_seeds,
         float minimum_streamline_length,
         __global int* contribution_rows,
@@ -485,7 +495,8 @@ def connectome(
         FIELD_BUILD(field);
         ALGORITHM_BUILD(algorithm);
 
-        uint2 rng_state = rng_init(rng_seed, gid);
+        uint2 boundary_rng_state = rng_init(boundary_rng_seed, gid);
+        uint2 algorithm_rng_state = rng_init(algorithm_rng_seed, gid);
         const uint output_base = gid * 9;
         for (uint output_index = 0; output_index < 9; ++output_index) {
             contribution_rows[output_base + output_index] = -1;
@@ -496,7 +507,7 @@ def connectome(
         float3 start_barycentric;
         domain_sample_boundary(
             domain.boundary,
-            &rng_state,
+            &boundary_rng_state,
             &point,
             &orientation,
             &start_triangle,
@@ -520,7 +531,7 @@ def connectome(
                 algorithm,
                 local_model,
                 (float4)(orientation, 0.0f),
-                &rng_state
+                &algorithm_rng_state
             ).xyz;
             if (!all(isfinite(orientation)) || length(orientation) < 0.5f) break;
 
@@ -578,6 +589,7 @@ def connectome(
     weights_buffer = runtime.allocate_buffer(contribution_weights.nbytes)
     args = domain.get_args(runtime) + field.get_args(runtime) + algorithm.get_args()
     args += [
+        clt.uint(rng_uint32(rng)),
         clt.uint(algorithm.get_rng_seed()),
         clt.uint(n_seeds),
         clt.float(minimum_streamline_length),

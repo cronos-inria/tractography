@@ -27,17 +27,23 @@ def main(
     domain_path: Path | None = None,
     algorithm: tg.algorithm.Algorithm = cli_utils.DEFAULT_ALGORITHM,
     maximum_streamline_length: float = _MAXIMUM_STREAMLINE_LENGTH,
+    rng: int | None = None,
 ) -> None:
     """Load file inputs, call :func:`tractography.tod`, and save its result."""
     field = cast(Nifti1Image, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
-    tracking_algorithm = cli_utils.make_tracking_algorithm(field, algorithm)
+    tracking_algorithm = (
+        cli_utils.make_tracking_algorithm(field, algorithm)
+        if rng is None
+        else cli_utils.make_tracking_algorithm(field, algorithm, rng)
+    )
     result = tg.tod(
         field,
         n_seeds,
         domain,
         tracking_algorithm,
         maximum_streamline_length=maximum_streamline_length,
+        **({} if rng is None else {"rng": rng}),
     )
     nib.loadsave.save(result, tod_path)
 
@@ -50,6 +56,7 @@ def add_parser(subparsers):
     cli_utils.add_n_seeds_argument(parser)
     cli_utils.add_domain_argument(parser)
     cli_utils.add_algorithm_argument(parser)
+    cli_utils.add_rng_argument(parser)
     parser.add_argument(
         "--maximum-streamline-length",
         dest="maximum_streamline_length",

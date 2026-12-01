@@ -32,13 +32,16 @@ def test_main_loads_files_and_delegates_to_public_tod(monkeypatch, tmp_path):
         n_seeds=123,
         domain_path=domain_path,
         maximum_streamline_length=12.0,
+        rng=37,
     )
 
     assert load.call_args_list[0].args == (field_path,)
     assert load.call_args_list[1].args == (domain_path,)
-    make_algorithm.assert_called_once_with(field, tg.algorithm.Algorithm.TRANSPORT)
+    make_algorithm.assert_called_once_with(
+        field, tg.algorithm.Algorithm.TRANSPORT, 37
+    )
     run_tod.assert_called_once_with(
-        field, 123, domain, algorithm, maximum_streamline_length=12.0
+        field, 123, domain, algorithm, maximum_streamline_length=12.0, rng=37
     )
     save.assert_called_once_with(result, output_path)
 
@@ -53,7 +56,7 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
         [
             "tod", str(field_path), str(output_path),
             "--number-of-seeds", "12", "--domain", str(domain_path),
-            "--maximum-streamline-length", "25",
+            "--maximum-streamline-length", "25", "--rng", "42",
         ]
     )
     tractography.cli.main(args)
@@ -64,6 +67,7 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
         domain_path=domain_path,
         algorithm=tg.algorithm.Algorithm.TRANSPORT,
         maximum_streamline_length=25.0,
+        rng=42,
     )
 
     defaults = tractography.cli.parse_arguments(

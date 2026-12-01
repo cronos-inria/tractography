@@ -10,6 +10,7 @@ from trimesh import Trimesh
 
 from .acceleration import TetrahedronBVH, TriangleBVH
 from .opencl import BufferAccess, OpenCLRuntime
+from . import utils
 
 type Points = np.ndarray[tuple[int, int], Any]
 type LocateResult = np.ndarray[tuple[int], np.dtype[np.int32]]
@@ -795,7 +796,7 @@ def contains(
 def seed(
     domain: BaseDomain,
     n_seeds: int,
-    rng_seed: int | None = None,
+    rng: utils.RNGInput = None,
     runtime: OpenCLRuntime | None = None,
 ) -> np.ndarray:
     """Generate seeds by sampling the domain boundary with OpenCL.
@@ -807,7 +808,7 @@ def seed(
     Args:
         domain: Domain providing boundary-sampling OpenCL code and arguments.
         n_seeds: Number of seeds to generate.
-        rng_seed: Optional seed for reproducible sampling.
+        rng: Integer seed, NumPy generator, or ``None`` for random sampling.
 
     Returns:
         An ``(n_seeds, 8)`` float32 array of homogeneous world-space
@@ -823,9 +824,7 @@ def seed(
     if runtime is None:
         runtime = OpenCLRuntime()
 
-    if rng_seed is None:
-        rng_seed = int(np.random.default_rng().integers(0, 2**32, dtype=np.uint32))
-    rng_seed = int(rng_seed) % 2**32
+    rng_seed = utils.rng_uint32(rng)
 
     source = domain.get_source() + """
     __kernel void sample_domain_boundary(
