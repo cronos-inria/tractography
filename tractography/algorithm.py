@@ -2,7 +2,6 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from string import Template
 from typing import Any
-from importlib.resources import files
 
 import numpy as np
 import pyopencl.cltypes as clt
@@ -11,9 +10,6 @@ from scipy.optimize import minimize
 from .local import BaseLocalModel, Orientations
 from .utils import cart2sph
 from .opencl import BufferAccess, OpenCLRuntime
-
-_OPENCL_DIR = files("tractography.resources") / "kernels"
-
 
 class Algorithm(Enum):
     """The available orientation-update algorithms."""
@@ -794,7 +790,7 @@ def update_orientation(
     ]
 
     # Run and transfer the results back to the host.
-    program = runtime.build_program(source, options=("-I", str(_OPENCL_DIR)))
+    program = runtime.build_program(source)
     program.update_orientation(runtime.queue, (n_orientations,), None, *args)
     runtime.copy_from_buffer(results_buffer, result, is_blocking=True)
 

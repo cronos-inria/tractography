@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from importlib.resources import files
 from string import Template
 from typing import Any
 
@@ -13,7 +12,6 @@ from .opencl import BufferAccess, OpenCLRuntime
 type Orientations = np.ndarray[tuple[int, int], Any]
 type LocalModelValues = np.ndarray[tuple[int, int], np.dtype[clt.float]]
 
-_OPENCL_DIR = files("tractography.resources") / "kernels"
 SOFTMAX_SCALE = 100.0
 
 
@@ -356,7 +354,7 @@ def evaluate(
     ]
 
     # Run and transfer the results back to the host.
-    program = runtime.build_program(source, options=("-I", str(_OPENCL_DIR)))
+    program = runtime.build_program(source)
     program.evaluate(runtime.queue, (n_orientations,), None, *args)
     runtime.copy_from_buffer(results_buffer, result, is_blocking=True)
 

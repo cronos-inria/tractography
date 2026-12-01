@@ -2,6 +2,7 @@ import numpy as np
 import pyopencl as cl
 import pytest
 
+import tractography.opencl as opencl
 from tractography.opencl import BufferAccess, OpenCLRuntime
 
 
@@ -29,6 +30,23 @@ def test_runtime_rejects_queue_from_another_context():
 
     with pytest.raises(ValueError, match="supplied context"):
         OpenCLRuntime(context=other_context, queue=runtime.queue)
+
+
+def test_runtime_quotes_packaged_include_path_with_spaces(tmp_path, monkeypatch):
+    """Build a program when the packaged include directory contains spaces."""
+    kernel_dir = tmp_path / "kernel resources"
+    kernel_dir.mkdir()
+    (kernel_dir / "probe.cl").write_text(
+        "#define INCLUDED_VALUE 1\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(opencl, "_KERNEL_DIR", kernel_dir)
+    runtime = OpenCLRuntime()
+    program = runtime.build_program(
+        '#include "probe.cl"\n'
+        "__kernel void test(__global int *value) { *value = INCLUDED_VALUE; }"
+    )
+
+    assert program.context.int_ptr == runtime.context.int_ptr
 
 
 def test_runtime_buffer_transfers_round_trip_non_contiguous_data():
