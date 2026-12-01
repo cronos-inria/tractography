@@ -2,7 +2,7 @@
 
 `tg.algorithm.BaseAlgorithm` is the abstract interface for classes that update fiber orientations from local-model data.
 `tg.algorithm.Algorithm` is the enum used by the command-line interface to select an orientation algorithm.
-For the built-in orientation updaters, see [Transport](transport-algorithm.md), [Diffusion](diffusion-algorithm.md), and [Deterministic](deterministic-algorithm.md).
+For the built-in orientation updaters, see [Transport](../concepts/transport-algorithm.md), [Diffusion](../concepts/diffusion-algorithm.md), and [Deterministic](../concepts/deterministic-algorithm.md).
 
 ## Interface
 
@@ -29,7 +29,7 @@ The OpenCL source returned by `get_source()` is combined with a generated kernel
 The order and types returned by `get_args()` must match `ALGORITHM_ARGS`.
 The generated kernels append a `uint` RNG seed and initialize a private state for each work item before calling the update function.
 The update function receives a pointer to one row of local-model parameters.
-The associated model source must provide the `ModelValue` type and `local_model_evaluate` function, as described in [Local Models](local-models.md).
+The associated model source must provide the `ModelValue` type and `local_model_evaluate` function, as described in [Local Models](../concepts/local-models.md).
 
 The class-level NumPy method and the module-level `tg.algorithm.update_orientation(algorithm, local_models, orientations)` function should implement equivalent updates.
 The module-level function executes the OpenCL implementation, validates the local-model array shape, and returns an empty `(0, 3)` float32 array without starting OpenCL when no orientations are supplied.

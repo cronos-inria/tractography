@@ -2,7 +2,7 @@
 
 `tg.algorithm.Probabilistic` is a `tg.algorithm.BaseAlgorithm` implementation that samples a nearby orientation according to the local-model density.
 It is an orientation-update component, not the `tg.algorithm.Algorithm.PROBABILISTIC` tracking workflow selector.
-For the shared subclass interface, see [Base Algorithm](base-algorithm.md).
+For the shared subclass interface, see the [Developer Guide](../developer/algorithm-interface.md).
 
 ## Configure and update orientations
 

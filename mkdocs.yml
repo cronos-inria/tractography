@@ -2,8 +2,12 @@ site_name: tractography
 site_description: Project documentation.
 site_author: Inria Cronos
 
+exclude_docs: |
+  about/contributing.md
+
 repo_url: https://github.com/cronos-inria/tractography
 repo_name: GitHub
+edit_uri: ""
 
 theme: 
   name: mkdocs
@@ -15,27 +19,33 @@ theme:
 
 nav:
     - Home: index.md
-    - Getting Started: getting_started.md
     - User Guide:
-      - Overview: user-guide/user_guide.md
-      - Domains: user-guide/domains.md
-      - Image Domains: user-guide/image-domains.md
-      - Fields: user-guide/fields.md
-      - Image Fields: user-guide/image-fields.md
-      - Local Models: user-guide/local-models.md
-      - Real Symmetric Spherical Harmonics: user-guide/local-spherical-harmonics.md
-      - Diffusion Tensor Imaging: user-guide/diffusion-tensor-imaging.md
-      - Base Algorithm: user-guide/base-algorithm.md
-      - Transport Orientation Algorithm: user-guide/transport-algorithm.md
-      - Diffusion Orientation Algorithm: user-guide/diffusion-algorithm.md
-      - Deterministic Orientation Algorithm: user-guide/deterministic-algorithm.md
-      - Probabilistic Orientation Algorithm: user-guide/probabilistic-algorithm.md
-      - Tracking: user-guide/tracking.md
-    - About: 
-        - about/release-notes.md
-        - about/contributing.md
-        - about/licence.md
-        - about/related-software.md
+      - Overview: user/index.md
+      - Installation: user/installation.md
+      - Getting Started: user/getting-started.md
+      - Tracking Workflow: user/tracking.md
+      - Image Domains: user/image-domains.md
+      - Image Fields: user/image-fields.md
+    - Concepts:
+      - Overview: concepts/index.md
+      - Conventions: concepts/conventions.md
+      - Local Models: concepts/local-models.md
+      - Real Symmetric Spherical Harmonics: concepts/local-spherical-harmonics.md
+      - Diffusion Tensor Imaging: concepts/diffusion-tensor-imaging.md
+      - Transport Orientation Algorithm: concepts/transport-algorithm.md
+      - Diffusion Orientation Algorithm: concepts/diffusion-algorithm.md
+      - Deterministic Orientation Algorithm: concepts/deterministic-algorithm.md
+      - Probabilistic Orientation Algorithm: concepts/probabilistic-algorithm.md
+    - Developers:
+      - Overview: developer/index.md
+      - Algorithm Interface: developer/algorithm-interface.md
+      - Domain Interface: developer/domains.md
+      - Field Interface: developer/fields.md
+      - Contributing: developer/contributing.md
+    - About:
+      - Release Notes: about/release-notes.md
+      - Licence: about/licence.md
+      - Related Software: about/related-software.md
     - GitHub: https://github.com/cronos-inria/tractography
 
 extra_css:

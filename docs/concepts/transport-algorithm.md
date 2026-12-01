@@ -2,7 +2,7 @@
 
 `tg.algorithm.Transport` is the built-in `tg.algorithm.BaseAlgorithm` implementation for updating orientations using the value and angular derivatives from a local model.
 It is an orientation-update component, not the `tg.algorithm.Algorithm.TRANSPORT` enum value or the complete tractography workflow selected by that value.
-For the shared subclass interface, see [Base Algorithm](base-algorithm.md).
+For the shared subclass interface, see the [Developer Guide](../developer/algorithm-interface.md).
 
 ## Configure and update orientations
 

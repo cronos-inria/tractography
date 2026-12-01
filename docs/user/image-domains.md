@@ -1,6 +1,6 @@
 # Image Domains
 
-`tg.domain.Image` is one implementation of the general domain interface described in [Domains](domains.md).
+`tg.domain.Image` is one implementation of the general domain interface described in the [Developer Guide](../developer/domains.md).
 
 ## Image domain example
 
@@ -53,7 +53,7 @@ Both methods take world-space points with shape `(n_points, 3)` and return one B
 
 ## Generate seeds from the boundary
 
-`tg.domain.Image` extracts a triangular boundary from the nonzero image voxels using marching cubes.
+`tg.domain.Image` extracts a triangular boundary from the exposed faces of nonzero image voxels.
 `tg.domain.seed` samples this surface proportional to triangle area, returns points slightly inside the boundary, and assigns each seed an inward-pointing surface-normal orientation.
 The boundary and seed coordinates use world-space millimeters.
 Seed generation runs on OpenCL and creates a runtime when one is not supplied. Pass `runtime=` to reuse an existing runtime.

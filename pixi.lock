@@ -3371,7 +3371,7 @@ packages:
 - pypi: ./
   name: tractography
   version: 0.4.1
-  sha256: 56da0ecb45655efd2d958f6a0197a613b105d36bd5275f114d0766458b74beaa
+  sha256: 55d31f4e2591fcfef9ac316d1bb58df7f83e304321a9904c0608193236bcefe2
   requires_dist:
   - numpy>=2.0
   - scikit-image>=0.25

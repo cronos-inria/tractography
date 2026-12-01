@@ -1,62 +1,12 @@
 # tractography
 
-<!-- optional text here -->
+`tractography` is a Python package for generating streamlines from diffusion MRI data. It provides Python workflows and OpenCL-accelerated tracking algorithms.
 
---- 
+Choose a starting point:
 
-`tractography`, abbreviated `tg`, is a Python package that implements different tractography algorithms.
+- **New to tractography?** Start with [Getting Started](user/getting-started.md) for installation and a runnable example.
+- **Running a workflow?** Use the [User Guide](user/index.md) for Python API guidance and practical inputs.
+- **Understanding the methods?** Read [Concepts](concepts/index.md) for models, algorithms, and conventions.
+- **Extending the package?** See the [Developer Guide](developer/index.md) and [Contributing](developer/contributing.md).
 
-The software provides the ``tractography`` Python module, which includes **functions and tools to produce streamlines from diffusion MRI**.
-
-![](img/brain.png)
-
-
-<div class="pt-2 pb-4 px-4 my-4 bg-body-tertiary rounded-3">
-<h2 class="display-4 text-center">Features</h2>
-
-<div class="row">
-  <div class="col-sm-6">
-    <div class="card mb-4">
-      <div class="card-body">
-        <h3 class="card-title">Feature 1</h3>
-        <p class="card-text">
-            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Aliquam scelerisque ultrices molestie. Proin sit amet vehicula nibh. Lorem ipsum dolor sit amet, consectetur adipiscing elit. 
-        </p>
-      </div>
-    </div>
-  </div>
-  <div class="col-sm-6">
-    <div class="card mb-4">
-      <div class="card-body">
-        <h3 class="card-title">Feature 2</h3>
-        <p class="card-text">
-            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Aliquam scelerisque ultrices molestie. Proin sit amet vehicula nibh. Lorem ipsum dolor sit amet, consectetur adipiscing elit. 
-        </p>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="row">
-  <div class="col-sm-6">
-    <div class="card">
-      <div class="card-body">
-        <h3 class="card-title">Feature 3</h3>
-        <p class="card-text">
-            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Aliquam scelerisque ultrices molestie. Proin sit amet vehicula nibh. Lorem ipsum dolor sit amet, consectetur adipiscing elit. 
-        </p>
-      </div>
-    </div>
-  </div>
-  <div class="col-sm-6">
-    <div class="card">
-      <div class="card-body">
-        <h3 class="card-title">Feature 4</h3>
-        <p class="card-text">
-            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Aliquam scelerisque ultrices molestie. Proin sit amet vehicula nibh. Lorem ipsum dolor sit amet, consectetur adipiscing elit. 
-        </p>
-      </div>
-    </div>
-  </div>
-</div>
-</div>
+For project information, see [related software](about/related-software.md), the [licence](about/licence.md), and [release notes](about/release-notes.md).
