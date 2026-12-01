@@ -81,7 +81,10 @@ class OpenCLRuntime:
         options: Sequence[str] = (),
     ) -> cl.Program:
         """Build an OpenCL program from source using this runtime's context."""
-        return cl.Program(self.context, source).build(options=list(options))
+        with as_file(_KERNEL_DIR) as kernel_dir:
+            include_option = f'-I "{kernel_dir}"'
+            build_options = [*options, include_option]
+            return cl.Program(self.context, source).build(options=build_options)
 
     def build_kernel_program(
         self,
@@ -105,8 +108,7 @@ class OpenCLRuntime:
                 for name in names
             )
             source = Template(source).substitute(values or {})
-            build_options = [*options, "-I", str(kernel_dir)]
-            return self.build_program(source, options=build_options)
+            return self.build_program(source, options=options)
 
     def buffer_from_array(
         self,

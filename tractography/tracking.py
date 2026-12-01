@@ -1,4 +1,3 @@
-from importlib.resources import files
 from string import Template
 
 from nibabel.nifti1 import Nifti1Image
@@ -14,9 +13,6 @@ from .field import BaseField
 from .opencl import BufferAccess, OpenCLRuntime
 from .seeds import validate_seed_array
 from .utils import normalize_odf
-
-
-_OPENCL_DIR = files("tractography.resources") / "kernels"
 
 
 def tractogram(
@@ -175,7 +171,7 @@ def tractogram(
     ]
 
     # Run and transfer the results back to the host.
-    program = runtime.build_program(source, options=("-I", str(_OPENCL_DIR)))
+    program = runtime.build_program(source)
     program.tractogram(runtime.queue, (n_seeds,), None, *args)
     runtime.copy_from_buffer(streamlines_buffer, streamlines, is_blocking=True)
     runtime.copy_from_buffer(lengths_buffer, lengths, is_blocking=True)
@@ -383,7 +379,7 @@ def tod(
         coefficients_buffer,
     ]
 
-    program = runtime.build_program(source, options=("-I", str(_OPENCL_DIR)))
+    program = runtime.build_program(source)
     program.tod(runtime.queue, (n_seeds,), None, *args)
     runtime.copy_from_buffer(coefficients_buffer, raw_tod, is_blocking=True)
 
@@ -590,7 +586,7 @@ def connectome(
         weights_buffer,
     ]
 
-    program = runtime.build_program(source, options=("-I", str(_OPENCL_DIR)))
+    program = runtime.build_program(source)
     program.connectome(runtime.queue, (n_seeds,), None, *args)
     runtime.copy_from_buffer(rows_buffer, contribution_rows, is_blocking=True)
     runtime.copy_from_buffer(columns_buffer, contribution_columns, is_blocking=True)

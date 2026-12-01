@@ -1,5 +1,4 @@
 from abc import ABC, abstractmethod
-from importlib.resources import files
 from typing import Any
 
 from nibabel.affines import apply_affine
@@ -15,9 +14,6 @@ from .opencl import BufferAccess, OpenCLRuntime
 type Points = np.ndarray[tuple[int, int], Any]
 type LocateResult = np.ndarray[tuple[int], np.dtype[np.int32]]
 type ContainsResult = np.ndarray[tuple[int], np.dtype[np.bool_]]
-
-_OPENCL_DIR = files("tractography.resources") / "kernels"
-
 
 class BaseDomain(ABC):
     """Abstract interface for domains used to constrain tractography.
@@ -780,7 +776,7 @@ def locate(
     ]
 
     # Run and transfer the results back to the host.
-    program = runtime.build_program(source, options=("-I", str(_OPENCL_DIR)))
+    program = runtime.build_program(source)
     program.locate(runtime.queue, (n_points,), None, *args)
     runtime.copy_from_buffer(results_buffer, result, is_blocking=True)
 
@@ -872,7 +868,7 @@ def seed(
         orientations_buffer,
     ]
 
-    program = runtime.build_program(source, options=("-I", str(_OPENCL_DIR)))
+    program = runtime.build_program(source)
     program.sample_domain_boundary(runtime.queue, (n_seeds,), None, *args)
     runtime.copy_from_buffer(locations_buffer, locations, is_blocking=True)
     runtime.copy_from_buffer(orientations_buffer, orientations, is_blocking=True)
