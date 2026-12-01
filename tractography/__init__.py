@@ -84,6 +84,8 @@ def connectome(
     if segmentation is not None:
         if not isinstance(segmentation, Nifti1Image):
             raise TypeError("segmentation must be a Nifti1Image or None.")
+
+        # Use the proxy directly to avoid get_fdata()'s cached float64 copy.
         seg_data = np.asanyarray(segmentation.dataobj)
         if seg_data.ndim != 3:
             raise ValueError("Segmentation image must be three-dimensional.")
@@ -96,6 +98,8 @@ def connectome(
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
         tracking_field = field_module.Image(field)
+
+        # Avoid get_fdata()'s cached float64 copy when deriving the mask.
         domain_image = Nifti1Image(
             np.any(np.asanyarray(field.dataobj) != 0, axis=-1).astype(np.uint8),
             field.affine,
@@ -140,6 +144,8 @@ def connectome(
     elif domain is not None:
         tracking_domain = domain
     elif domain_image is not None:
+
+        # Read directly from the proxy without populating the float64 cache.
         if not np.any(np.asanyarray(domain_image.dataobj) != 0):
             if labels is None:
                 return csr_matrix((0, 0), dtype=np.float32), np.empty(0, dtype=np.intp)
@@ -248,6 +254,8 @@ def tod(
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
         tracking_field = field_module.Image(field)
+
+        # Avoid get_fdata()'s cached float64 copy when deriving the mask.
         domain_image = Nifti1Image(
             np.any(np.asanyarray(field.dataobj) != 0, axis=-1).astype(np.uint8),
             field.affine,
@@ -332,6 +340,8 @@ def tod(
     )
 
     if isinstance(domain, SpatialImage):
+
+        # Read directly from the proxy without populating the float64 cache.
         if not np.any(np.asanyarray(domain.dataobj) != 0):
             output_header = image_grid.header.copy()
             output_header.set_data_shape(tuple(grid_shape) + (45,))
@@ -440,6 +450,8 @@ def tractogram(
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
         tracking_field = field_module.Image(field)
+
+        # Avoid get_fdata()'s cached float64 copy when deriving the mask.
         domain_image = Nifti1Image(
             np.any(np.asanyarray(field.dataobj) != 0, axis=-1).astype(np.uint8),
             field.affine,

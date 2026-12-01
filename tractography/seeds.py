@@ -141,7 +141,10 @@ def from_mask(
         return np.empty((0, 8), dtype=np.float32)
 
     # Get the non-zero voxels and generate random points inside them.
-    voxels = np.array(list(zip(*np.nonzero(mask.get_fdata()))))
+
+    # Read the proxy directly so get_fdata() does not cache a float64 copy.
+    mask_data = np.asanyarray(mask.dataobj, dtype=np.float32)
+    voxels = np.array(list(zip(*np.nonzero(mask_data))))
     rng = utils.as_rng(rng)
     indices = rng.integers(len(voxels), size=n_seeds)
     locations_voxel = voxels[indices] + rng.random((n_seeds, 3)) - [0.5, 0.5, 0.5]
@@ -186,15 +189,18 @@ def from_fod(
         return np.empty((0, 8), dtype=np.float32)
     rng = utils.as_rng(rng)
 
+    # Avoid get_fdata(), which could cache a large float64 copy of the FOD.
+    fod_data = np.asanyarray(fod.dataobj, dtype=np.float32)
+
     if use_opencl:
         if runtime is None:
             runtime = OpenCLRuntime()
 
         # Use a sparse format for the FOD.
-        mask = np.any(fod.get_fdata() != 0, axis=-1)
+        mask = np.any(fod_data != 0, axis=-1)
         indices = np.array(np.nonzero(mask), dtype=np.float32).T
         indices = np.hstack((indices, np.ones((len(indices), 1)))).astype(np.float32)
-        inline_fod = fod.get_fdata()[mask].astype(np.float32)
+        inline_fod = fod_data[mask]
         affine = fod.affine.astype(np.float32)
 
         randoms = rng.integers(
@@ -234,7 +240,7 @@ def from_fod(
 
     else:
         # Get the non-zero voxels.
-        voxels = np.array(list(zip(*np.nonzero(np.any(fod.get_fdata() != 0, axis=-1)))))
+        voxels = np.array(list(zip(*np.nonzero(np.any(fod_data != 0, axis=-1)))))
         indices = rng.integers(len(voxels), size=n_seeds)
         locations_voxel = voxels[indices] + rng.random((n_seeds, 3)) - [0.5, 0.5, 0.5]
         locations = nib.affines.apply_affine(fod.affine, locations_voxel)
@@ -248,7 +254,7 @@ def from_fod(
         orientations = []
         for index in indices:
             voxel = voxels[index]
-            local = fod.get_fdata()[tuple(voxel)]
+            local = fod_data[tuple(voxel)]
             values = np.dot(ishtmtx, local)
             cumsum = np.cumsum(np.maximum(values, 0.0))
             i = np.searchsorted(cumsum, rng.random() * cumsum[-1])

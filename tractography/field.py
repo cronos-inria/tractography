@@ -57,8 +57,9 @@ class Image(BaseField):
             raise ValueError("Only 4D images are supported for image fields.")
         super().__init__(image_data.shape[3])
 
+        # Avoid get_fdata(), which can cache a full float64 copy on the image.
         self.values = np.ascontiguousarray(
-            image_data.get_fdata(), 
+            np.asanyarray(image_data.dataobj, dtype=np.float32),
             dtype=clt.float,
         )
         self.dims = np.ascontiguousarray(image_data.shape, dtype=clt.uint)

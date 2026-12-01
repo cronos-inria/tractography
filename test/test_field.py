@@ -8,7 +8,10 @@ from tractography.opencl import OpenCLRuntime
 def test_field_evaluate():
     """OpenCL and NumPy should agree on non-cubic image indexing."""
     data = np.arange(2 * 3 * 4 * 2, dtype=np.float32).reshape(2, 3, 4, 2)
-    field = tg.field.Image(Nifti1Image(data, np.eye(4)))
+    image = Nifti1Image(data, np.eye(4))
+    field = tg.field.Image(image)
+    assert image._fdata_cache is None
+    assert field.values.dtype == np.float32
     points = np.array([[0, 0, 0], [1, 2, 3], [1, 0, 2]], dtype=np.float32)
 
     indices = points.astype(int)

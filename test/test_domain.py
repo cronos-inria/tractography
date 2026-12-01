@@ -19,6 +19,7 @@ def test_domain_contains():
     nii = Nifti1Image(image_data, affine=affine)
 
     domain = tg.domain.Image(nii)
+    assert nii._fdata_cache is None
     points = np.random.rand(5, 3).astype(np.float32) + 0.5
     assert np.all(tg.domain.contains(domain, points))
     assert not tg.domain.contains(domain, np.array([[0, 0, 0]], dtype=np.float32))

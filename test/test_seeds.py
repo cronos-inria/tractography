@@ -74,10 +74,12 @@ class TestFromODF:
 
         fod, wm, _ = test.data.cross()
         seeds = tg.seeds.from_mask(wm, 1000, rng=123)
+        assert wm._fdata_cache is None
         repeated = tg.seeds.from_mask(wm, 1000, rng=np.random.default_rng(123))
         np.testing.assert_array_equal(seeds, repeated)
 
         seeds = tg.seeds.from_fod(fod, 10000, use_opencl=False, rng=456)
+        assert fod._fdata_cache is None
         assert seeds.shape == (10000, 8)
         repeated = tg.seeds.from_fod(fod, 10000, use_opencl=False, rng=456)
         np.testing.assert_array_equal(seeds, repeated)
@@ -126,6 +128,7 @@ class TestOpenCLFromFOD:
             n_seeds,
             use_opencl=True,
         )
+        assert fod._fdata_cache is None
 
         # All points must be in the grid.
         assert np.all(seeds[:, :3] >= -0.5)

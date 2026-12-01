@@ -242,8 +242,9 @@ class Image(BaseDomain):
         if image_data.ndim != 3:
             raise ValueError("Only 3D images are supported for image domains.")
 
+        # Avoid get_fdata()'s cached float64 copy when reading the image mask.
         self.values = np.ascontiguousarray(
-            image_data.get_fdata() != 0, 
+            np.asanyarray(image_data.dataobj, dtype=np.float32) != 0,
             dtype=clt.int
         )
         self.dims = np.ascontiguousarray((*image_data.shape, 0), dtype=clt.uint)
