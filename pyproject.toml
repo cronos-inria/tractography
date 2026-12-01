@@ -19,7 +19,16 @@ authors = [
 ]
 version = "0.4.0"
 readme = "README.rst"
+description = "Python tools for generating streamlines from diffusion MRI data."
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
+classifiers = [
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
+urls = {Homepage = "https://github.com/cronos-inria/tractography", Documentation = "https://cronos-inria.github.io/tractography/", Repository = "https://github.com/cronos-inria/tractography"}
 dependencies = [
     "numpy>=2.0",
     "scikit-image>=0.25",
