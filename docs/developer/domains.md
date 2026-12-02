@@ -12,9 +12,12 @@ IDs are domain-specific and may be passed back as `hints` for a subsequent query
 `tg.domain.locate(domain, points, hints=None)` runs the same query on OpenCL, and `tg.domain.contains(domain, points)` remains the Boolean OpenCL convenience function.
 The instance method `domain.contains(points)` derives its Boolean results from `domain.locate(points) >= 0`.
 
-Domains also provide a boundary mesh to `BaseDomain`. The shared boundary sampler chooses triangles proportional to surface area, samples uniformly within each selected triangle, and points seed orientations inward. Boundary triangle winding must therefore produce outward-facing normals.
-Use `tg.domain.seed(domain, n_seeds, rng=None)` to generate an `(n_seeds, 8)` float32 array from that boundary.
-Sampling runs on OpenCL and creates a runtime when one is not supplied. Pass `runtime=` to `tg.domain.seed` or `tg.domain.contains` to reuse an existing `tg.opencl.OpenCLRuntime`.
+Domains also provide a boundary mesh to `BaseDomain`, represented by a `Trimesh` subclass with validated per-vertex density state.
+The density defaults to one and is interpreted as a piecewise-linear scalar field over the boundary triangles.
+The shared OpenCL sampler chooses triangles in proportion to integrated density mass (triangle area times the mean vertex density), samples barycentric coordinates from the linear field, and points seed orientations inward.
+Boundary triangle winding must therefore produce outward-facing normals.
+Use `tg.domain.boundary.seed(domain.boundary, n_seeds, rng=None)` to generate an `(n_seeds, 8)` float32 array from that boundary.
+Sampling runs on OpenCL and creates a runtime when one is not supplied. Pass `runtime=` to `tg.domain.boundary.seed` or `tg.domain.contains` to reuse an existing `tg.opencl.OpenCLRuntime`.
 Pass an integer, `numpy.random.Generator`, or `None` as `rng` to control reproducibility. A count of zero returns an empty array with shape `(0, 8)`.
 
 For a user-facing example, see [Domains](../user/domains.md).

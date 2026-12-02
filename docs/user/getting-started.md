@@ -29,7 +29,7 @@ tractography tractogram \
     transport-tractogram.tck \
     --domain "$DATA_DIR/derivatives/sub-001/freesurfer/mri/wm.mgz" \
     --algorithm transport \
-    --seeds 100000
+        --number-of-seeds 100000
 ```
 
 The diffusion algorithm uses the same inputs, selected with `--algorithm diffusion`:
@@ -40,7 +40,7 @@ tractography tractogram \
     diffusion-tractogram.tck \
     --domain "$DATA_DIR/derivatives/sub-001/freesurfer/mri/wm.mgz" \
     --algorithm diffusion \
-    --seeds 100000 \
+        --number-of-seeds 100000 \
     --rng 42
 ```
 

@@ -91,20 +91,18 @@ class TestTOD:
 class TestTractography:
     """Test the tg.tractogram function"""
 
-    def test_low_level_tracker_rejects_noncanonical_seed_arrays(self):
-        """Seed arrays must use eight columns and homogeneous coordinates."""
+    def test_low_level_tracker_rejects_invalid_seed_arrays(self):
+        """Seed arrays require valid homogeneous values and nonzero directions."""
         domain = tg.domain.Image(nib.Nifti1Image(np.ones((1, 1, 1)), np.eye(4)))
         field = tg.field.Image(nib.Nifti1Image(np.ones((1, 1, 1, 1)), np.eye(4)))
         algorithm = tg.algorithm.Transport(tg.local.RealSymmetricSphericalHarmonics(1))
-
-        with pytest.raises(ValueError, match=r"shape \(n_seeds, 8\)"):
-            tg.tracking.tractogram(
-                algorithm, domain, field, np.empty((1, 6), dtype=np.float32)
-            )
-
         bad_homogeneous = np.zeros((1, 8), dtype=np.float32)
         with pytest.raises(ValueError, match="homogeneous values"):
             tg.tracking.tractogram(algorithm, domain, field, bad_homogeneous)
+
+        zero_direction = np.array([[0, 0, 0, 1, 0, 0, 0, 0]], dtype=np.float32)
+        with pytest.raises(ValueError, match="non-zero"):
+            tg.tracking.tractogram(algorithm, domain, field, zero_direction)
 
     def test_image_default_algorithm_and_boundary_seeds(self):
         fod, _, _ = test.data.cross()
@@ -152,16 +150,25 @@ class TestTractography:
         assert isinstance(run_tracking.call_args.args[1], tg.domain_module.Image)
         np.testing.assert_array_equal(run_tracking.call_args.args[1].values, 1)
 
+    def test_public_tractogram_rejects_six_column_seed_arrays(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 45), dtype=np.float32), np.eye(4))
+        seeds = np.array([[0, 0, 0, 0, 3, 4]], dtype=np.float32)
+        algorithm = tg.algorithm.Transport(
+            tg.local.RealSymmetricSphericalHarmonics(45)
+        )
+
+        with pytest.raises(ValueError, match=r"\(n_seeds, 8\)"):
+            tg.tractogram(field, seeds, algorithm=algorithm)
+
     def test_simple(self):
         """Test the simplest use case"""
 
         fod, _, _ = test.data.cross()
         n_seeds = 100  # The number of seeds can be smaller than the batch size.
-        seeds = tg.seeds.from_fod(fod, n_seeds, runtime=OpenCLRuntime())
         tracking_algorithm = make_algorithm(fod, tg.algorithm.Transport)
         streamlines = tg.tractogram(
             fod,
-            seeds,
+            n_seeds,
             None,
             tracking_algorithm,
             save_at=0.25,

@@ -4,9 +4,63 @@ from nibabel.nifti1 import Nifti1Image
 import numpy as np
 import pyopencl as cl
 import pytest
+from trimesh import Trimesh
 
 import tractography as tg
 from tractography.opencl import OpenCLRuntime
+from tractography.domain.boundary import _fixed_point_cumulative_mass
+
+
+def _sample_boundary_details(domain, n_samples, seed):
+    runtime = OpenCLRuntime()
+    source = domain.get_source() + """
+    __kernel void probe_boundary_sampler(
+        DOMAIN_ARGS,
+        uint rng_seed,
+        uint n_samples,
+        __global uint* triangle_ids,
+        __global float4* barycentric_values)
+    {
+        const uint gid = get_global_id(0);
+        if (gid >= n_samples) return;
+        DOMAIN_BUILD(domain)
+        uint2 rng_state = rng_init(rng_seed, gid);
+        float3 point;
+        float3 orientation;
+        uint triangle_id;
+        float3 barycentric;
+        domain_sample_boundary(
+            domain.boundary,
+            &rng_state,
+            &point,
+            &orientation,
+            &triangle_id,
+            &barycentric
+        );
+        triangle_ids[gid] = triangle_id;
+        barycentric_values[gid] = (float4)(barycentric, 0.0f);
+    }
+    """
+    triangle_ids = np.empty(n_samples, dtype=np.uint32)
+    barycentric_values = np.empty((n_samples, 4), dtype=np.float32)
+    triangle_buffer = runtime.allocate_buffer(triangle_ids.nbytes)
+    barycentric_buffer = runtime.allocate_buffer(barycentric_values.nbytes)
+    program = runtime.build_program(source)
+    program.probe_boundary_sampler(
+        runtime.queue,
+        (n_samples,),
+        None,
+        *domain.get_args(runtime),
+        np.uint32(seed),
+        np.uint32(n_samples),
+        triangle_buffer,
+        barycentric_buffer,
+    )
+    runtime.copy_from_buffer(triangle_buffer, triangle_ids, is_blocking=True)
+    runtime.copy_from_buffer(
+        barycentric_buffer, barycentric_values, is_blocking=True
+    )
+    return triangle_ids, barycentric_values[:, :3]
 
 
 def test_domain_contains():
@@ -75,11 +129,12 @@ def test_image_domain_builds_oriented_world_space_boundary():
     domain = tg.domain.Image(Nifti1Image(image, affine))
 
     assert domain.boundary.is_watertight
-    assert domain.n_boundary_triangles > 0
+    assert domain.boundary.n_boundary_triangles > 0
     assert len(domain.boundary.vertices) == 8
-    assert domain.n_boundary_triangles == 12
-    assert domain.boundary_cumulative_areas[-1] == 1.0
-    assert np.all(np.diff(domain.boundary_cumulative_areas) >= 0)
+    assert domain.boundary.n_boundary_triangles == 12
+    assert domain.boundary.boundary_cumulative_mass.dtype == np.uint64
+    assert domain.boundary.boundary_cumulative_mass[-1] == np.iinfo(np.uint64).max
+    assert np.all(np.diff(domain.boundary.boundary_cumulative_mass) >= 0)
     np.testing.assert_allclose(
         domain.boundary.bounds,
         [[9.0, 18.5, 28.0], [11.0, 21.5, 32.0]],
@@ -127,7 +182,7 @@ def test_image_domain_boundary_omits_faces_between_occupied_voxels():
 
     assert domain.boundary.is_watertight
     assert len(domain.boundary.vertices) == 12
-    assert domain.n_boundary_triangles == 20
+    assert domain.boundary.n_boundary_triangles == 20
     assert domain.boundary.area == pytest.approx(10.0)
 
 
@@ -151,14 +206,161 @@ def test_empty_image_domain_is_rejected():
         tg.domain.Image(Nifti1Image(np.zeros((2, 2, 2)), np.eye(4)))
 
 
-def test_domain_seed_samples_interior_points_with_inward_orientations():
+def test_boundary_density_defaults_to_ones_and_preserves_trimesh_api():
+    """The boundary remains a Trimesh and density reads cannot mutate state."""
+    domain = tg.domain.Image(
+        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
+    )
+
+    assert isinstance(domain.boundary, Trimesh)
+    assert len(domain.boundary.vertices) == 8
+    assert len(domain.boundary.faces) == 12
+    np.testing.assert_array_equal(
+        domain.boundary.density, np.ones(len(domain.boundary.vertices), np.float32)
+    )
+    assert domain.boundary.density.dtype == np.float32
+    assert domain.boundary.density.flags.c_contiguous
+
+    returned = domain.boundary.density
+    returned[0] = 17.0
+    assert domain.boundary.density[0] == 1.0
+
+    assigned = np.arange(1, 9, dtype=np.float32)
+    domain.boundary.density = assigned
+    assigned[0] = 99.0
+    assert domain.boundary.density[0] == 1.0
+    assert domain.boundary.density.dtype == np.float32
+
+
+@pytest.mark.parametrize(
+    "values, error, message",
+    [
+        (np.ones((8, 1)), ValueError, "one value per boundary vertex"),
+        (np.ones(7), ValueError, "one value per boundary vertex"),
+        (np.full(8, np.nan), ValueError, "finite"),
+        (np.full(8, np.inf), ValueError, "finite"),
+        (np.full(8, -1.0), ValueError, "non-negative"),
+        (np.zeros(8), ValueError, "positive integrated surface mass"),
+        (np.full(8, "1"), TypeError, "real numeric"),
+    ],
+)
+def test_boundary_density_setter_validates_values(values, error, message):
+    """Invalid density assignments leave the current density unchanged."""
+    domain = tg.domain.Image(
+        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
+    )
+    original = domain.boundary.density
+
+    with pytest.raises(error, match=message):
+        domain.boundary.density = values
+
+    np.testing.assert_array_equal(domain.boundary.density, original)
+
+
+def test_boundary_density_roi_helper_exposes_compatible_namespace():
+    """ROI construction returns coefficients in the boundary vertex order."""
+    import tractography.domain as domain_module
+
+    domain = tg.domain.Image(
+        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
+    )
+    assert tg.domain is domain_module
+    helper = tg.domain.boundary.density.from_roi
+    weights = helper(
+        domain.boundary,
+        roi=np.array([[-0.5, -0.5, -0.5], [0.0, 0.5, 0.5]]),
+        falloff=1.0,
+    )
+
+    expected = np.where(domain.boundary.vertices[:, 0] <= 0.0, 1.0, 0.5)
+    np.testing.assert_array_equal(weights, expected.astype(np.float32))
+    np.testing.assert_array_equal(
+        helper(domain.boundary, roi=np.array([[-0.5] * 3, [0.0, 0.5, 0.5]])),
+        (domain.boundary.vertices[:, 0] <= 0.0).astype(np.float32),
+    )
+
+
+def test_fixed_point_boundary_cdf_retains_tiny_mass_and_skips_zero_intervals():
+    """The 64-bit CDF excludes zeros and preserves positive tiny intervals."""
+    cdf, last_positive = _fixed_point_cumulative_mass(
+        np.array([0.0, 1e-40, 1.0, 0.0], dtype=np.longdouble)
+    )
+    maximum = np.iinfo(np.uint64).max
+
+    assert cdf[0] == 0
+    assert cdf[1] >= 1
+    assert cdf[2] == maximum
+    assert cdf[3] == maximum
+    assert np.searchsorted(cdf, np.uint64(0), side="right") == 1
+    assert np.searchsorted(cdf, maximum, side="right") == len(cdf)
+    assert last_positive == 2
+
+    equal_cdf, _ = _fixed_point_cumulative_mass(np.ones(3, dtype=np.float64))
+    buckets = np.diff(
+        np.concatenate((np.zeros(1, dtype=np.uint64), equal_cdf))
+    )
+    assert np.max(buckets) - np.min(buckets) <= 1
+
+
+def test_boundary_sampler_uses_area_times_mean_vertex_density():
+    """Triangle selection follows integrated density mass across components."""
+    vertices = np.array(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    )
+    tetrahedra = np.array([[0, 1, 2, 3], [4, 5, 6, 7]], dtype=np.int32)
+    vertices = np.vstack((vertices, 2.0 * vertices + [3.0, 0.0, 0.0]))
+    domain = tg.domain.Tetrahedral(vertices, tetrahedra)
+    density = np.ones(len(domain.boundary.vertices), dtype=np.float32)
+    density[4:] = 3.0
+    domain.boundary.density = density
+
+    triangle_ids, _ = _sample_boundary_details(domain, 50000, 20261202)
+    centers = domain.boundary.triangles_center
+    sampled_second = centers[triangle_ids, 0] > 2.0
+    face_density = density[domain.boundary.faces]
+    masses = domain.boundary.area_faces * face_density.mean(axis=1)
+    expected_probability = masses[centers[:, 0] > 2.0].sum() / masses.sum()
+    observed_probability = np.mean(sampled_second)
+    standard_error = np.sqrt(
+        expected_probability * (1.0 - expected_probability) / len(triangle_ids)
+    )
+
+    assert abs(observed_probability - expected_probability) < 5.0 * standard_error
+
+
+def test_boundary_sampler_barycentric_coordinates_follow_linear_density():
+    """Within-triangle barycentric moments match the vertex-linear density."""
+    vertices = np.array(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    )
+    domain = tg.domain.Tetrahedral(vertices, np.array([[0, 1, 2, 3]], dtype=np.int32))
+    density = np.array([1.0, 2.0, 4.0, 0.0], dtype=np.float32)
+    domain.boundary.density = density
+
+    triangle_ids, barycentric = _sample_boundary_details(domain, 80000, 8675309)
+    selected_face = np.flatnonzero(
+        np.all(density[domain.boundary.faces] > 0.0, axis=1)
+    )[0]
+    selected = barycentric[triangle_ids == selected_face]
+    face_density = density[domain.boundary.faces[selected_face]]
+    density_sum = float(face_density.sum())
+    expected_mean = (density_sum + face_density) / (4.0 * density_sum)
+
+    assert len(selected) > 20000
+    np.testing.assert_allclose(selected.mean(axis=0), expected_mean, atol=0.01)
+    np.testing.assert_allclose(selected.sum(axis=1), 1.0, atol=2e-7)
+
+
+def test_boundary_seed_samples_interior_points_with_inward_orientations():
     """OpenCL boundary samples return points and inward unit directions."""
     domain = tg.domain.Image(
         Nifti1Image(np.ones((5, 5, 5), dtype=np.uint8), np.eye(4))
     )
 
-    seeds = tg.domain.seed(domain, 64, rng=123)
-    repeated = tg.domain.seed(domain, 64, rng=np.random.default_rng(123))
+    seeds = tg.domain.boundary.seed(domain.boundary, 64, rng=123)
+    repeated = tg.domain.boundary.seed(
+        domain.boundary, 64, rng=np.random.default_rng(123)
+    )
     np.testing.assert_array_equal(seeds, repeated)
 
     assert seeds.shape == (64, 8)
@@ -173,14 +375,40 @@ def test_domain_seed_samples_interior_points_with_inward_orientations():
     assert np.all(np.einsum("ij,ij->i", orientations, inward) > 0)
 
 
-def test_domain_seed_validates_count_and_handles_zero():
-    """Zero seeds return immediately and negative counts are rejected."""
+def test_boundary_seed_validates_count_and_handles_zero(monkeypatch):
+    """Zero seeds return immediately and invalid integer counts are rejected."""
     domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1)), np.eye(4)))
-    empty_seeds = tg.domain.seed(domain, 0)
+    monkeypatch.setattr(
+        tg.domain.boundary,
+        "OpenCLRuntime",
+        lambda: pytest.fail("A zero-count seed request must not create a runtime."),
+    )
+    empty_seeds = tg.domain.boundary.seed(domain.boundary, 0)
     assert empty_seeds.shape == (0, 8)
     assert empty_seeds.dtype == np.float32
     with pytest.raises(ValueError, match="non-negative integer"):
-        tg.domain.seed(domain, -1)
+        tg.domain.boundary.seed(domain.boundary, -1)
+    with pytest.raises(ValueError, match="non-negative integer"):
+        tg.domain.boundary.seed(domain.boundary, True)
+
+
+def test_domain_package_exports_and_removes_domain_level_seed():
+    """The package preserves domain types without exporting the old seeder."""
+    import importlib
+    import tractography.domain as domain_module
+
+    assert tg.domain is domain_module
+    assert tg.domain.boundary is importlib.import_module(
+        "tractography.domain.boundary"
+    )
+    assert tg.domain.BaseDomain
+    assert tg.domain.Image
+    assert tg.domain.Tetrahedral
+    assert tg.domain.locate
+    assert tg.domain.contains
+    assert not hasattr(tg.domain, "seed")
+    assert callable(tg.domain.boundary.seed)
+    assert callable(tg.domain.boundary.density.from_roi)
 
 
 def test_domain_boundary_bvh_finds_segment_triangle_hit():

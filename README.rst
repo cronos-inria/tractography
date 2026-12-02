@@ -50,27 +50,26 @@ You can see the different subcommands using :code:`tractography --help`.
 A simple streamline generation pipeline follows these steps:
 
 1. estimate fibre orientation distributions (FOD);
-2. generate seeds from the FOD;
+2. sample starting seeds from the tracking-domain boundary or load a seed array;
 3. run the tractography algorithm to generate streamlines.
 
 This package supports steps 2 and 3, step 1 has to be performed with other software.
-The tractogram command can load a seed file or generate seeds directly from the
+The tractogram command can load a seed file or sample seeds from the
 tracking-domain boundary.
 
-For example, to generate seeds separately and then run tractography with the
-transport (deterministic) algorithm, use:
+For example, run tractography with the transport algorithm using either a seed
+file or boundary sampling:
 
 .. code-block:: bash
 
-   tractography seeds from-fod path-to-fod.nii.gz 100000 seeds.txt
+   tractography tractogram path-to-fod.nii.gz tractogram.tck --number-of-seeds 100000 --algorithm transport
    tractography tractogram path-to-fod.nii.gz tractogram.tck --seeds seeds.txt --algorithm transport
-   tractography tractogram path-to-fod.nii.gz tractogram.tck --seeds 100000 --algorithm transport
    tractography tractogram path-to-fod.nii.gz tractogram-default.tck --algorithm transport
 
-The seed input is optional. Supplying an integer generates that number of
-boundary seeds, while omitting it generates 1,000,000 boundary seeds. The
-``seeds from-fod`` command remains available when seeds should be generated and
-saved separately.
+The seed file is optional. ``--number-of-seeds`` controls boundary sampling
+and defaults to 1,000,000 when no seed file is supplied.
+Seed arrays can be saved or loaded separately with ``tg.seeds.save`` and
+``tg.seeds.load``.
 
 An optional ``--domain`` can supply a 3D NIfTI or MGZ mask, or a VTU file containing
 linear tetrahedra. For example, ``tractography tractogram
@@ -92,8 +91,8 @@ To generate streamlines from the Python package using the diffusion (probabilist
    fod = nib.load("fod.nii.gz")
    wm = nib.load("wm.nii.gz")
 
-   # Generate seeds and configure a tracking algorithm.
-   seeds = tg.seeds.from_mask(wm, 50000)
+   # Configure the tracking domain and algorithm.
+   domain = tg.domain.Image(wm)
    model = tg.local.RealSymmetricSphericalHarmonics(fod.shape[-1])
    algorithm = tg.algorithm.Diffusion(
       model, step_size=0.001, gamma=1.0, noise_variance=0.1
@@ -102,8 +101,8 @@ To generate streamlines from the Python package using the diffusion (probabilist
    # Run tractography. The algorithm is passed directly, with no config object.
    streamlines = tg.tractogram(
       fod,
-      seeds,
-      wm,
+      50000,
+      domain,
       algorithm,
       save_at=0.25,
       maximum_streamline_length=300.0,

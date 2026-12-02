@@ -36,16 +36,13 @@ class TestDeterministic:
         fod = test.data.uniform_isotropic()
         affine = np.eye(4)
         nii = nib.nifti1.Nifti1Image(fod, affine)
-        seeds = tg.seeds.from_fod(nii, 1000, runtime=OpenCLRuntime())
         # Generate the tractogram.
-        run_tractogram(nii, seeds, tg.algorithm.Deterministic)
+        run_tractogram(nii, 1000, tg.algorithm.Deterministic)
 
     def test_cross(self):
         """Test tractography on the cross dataset"""
 
         # Prepare the data.
         fod, wm, _ = test.data.cross()
-        seeds = tg.seeds.from_mask(wm, 1000)
-
         # Generate the tractogram.
-        run_tractogram(fod, seeds, tg.algorithm.Deterministic)
+        run_tractogram(fod, 1000, tg.algorithm.Deterministic)

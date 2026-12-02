@@ -11,12 +11,12 @@ import tractography as tg
 
 DomainInput: TypeAlias = Nifti1Image | tg.domain_module.BaseDomain
 
-_N_SEEDS = 1000000
+DEFAULT_N_SEEDS = 1_000_000
 DEFAULT_ALGORITHM = tg.algorithm.Algorithm.TRANSPORT
 
 
 _N_SEEDS_HELP = f"""
-the number of seeds to generate (default is {_N_SEEDS})
+the number of boundary seeds to generate (default is {DEFAULT_N_SEEDS})
 """
 
 
@@ -31,13 +31,13 @@ def add_algorithm_argument(parser: argparse.ArgumentParser):
     )
 
 
-def add_n_seeds_argument(parser: argparse.ArgumentParser):
+def add_n_seeds_argument(parser: argparse._ActionsContainer) -> None:
     """Add the API-aligned seed-count argument to a parser."""
     parser.add_argument(
         "--number-of-seeds",
         dest="n_seeds",
         type=_non_negative_int,
-        default=_N_SEEDS,
+        default=DEFAULT_N_SEEDS,
         help=_N_SEEDS_HELP,
     )
 

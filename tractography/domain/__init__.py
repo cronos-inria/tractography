@@ -7,13 +7,14 @@ import numpy as np
 import pyopencl.cltypes as clt
 from trimesh import Trimesh
 
-from .acceleration import TetrahedronBVH, TriangleBVH
-from .opencl import BufferAccess, OpenCLRuntime
-from . import utils
+from ..acceleration import TetrahedronBVH
+from ..opencl import BufferAccess, OpenCLRuntime
+from .boundary import BoundaryMesh, _fixed_point_cumulative_mass
 
 type Points = np.ndarray[tuple[int, int], Any]
 type LocateResult = np.ndarray[tuple[int], np.dtype[np.int32]]
 type ContainsResult = np.ndarray[tuple[int], np.dtype[np.bool_]]
+
 
 class BaseDomain(ABC):
     """Abstract interface for domains used to constrain tractography.
@@ -23,7 +24,8 @@ class BaseDomain(ABC):
     and ``-1`` for points outside. ``contains()`` derives its result from this
     locator.
     ``boundary`` supplies the surface used for boundary sampling and endpoint
-    intersections; subclasses need not assume it encloses every point in the
+    intersections; its vertex-wise ``density`` controls automatic starts and
+    defaults to one. Subclasses need not assume it encloses every point in the
     domain.
 
     Subclasses provide their domain-specific OpenCL definitions through
@@ -39,91 +41,20 @@ class BaseDomain(ABC):
         point out of the domain.
         """
         super().__init__()
-        self.boundary = boundary
-        self._set_boundary_data(boundary)
-
-    def _set_boundary_data(self, boundary: Trimesh) -> None:
-        if len(boundary.faces) == 0:
-            raise ValueError("The boundary mesh must contain at least one triangle.")
-
-        vertices = np.asarray(boundary.vertices, dtype=np.float64)
-        faces = np.asarray(boundary.faces, dtype=np.uint32)
-        triangle_areas = np.asarray(boundary.area_faces, dtype=np.float64)
-        valid = np.isfinite(triangle_areas) & (triangle_areas > 0)
-        faces = faces[valid]
-        triangle_areas = triangle_areas[valid]
-        if len(faces) == 0:
-            raise ValueError("The boundary mesh must contain a non-degenerate triangle.")
-
-        vertices4 = np.ones((len(vertices), 4), dtype=clt.float)
-        vertices4[:, :3] = vertices
-        indices4 = np.zeros((len(faces), 4), dtype=clt.uint)
-        indices4[:, :3] = faces
-        total_area = float(np.sum(triangle_areas, dtype=np.float64))
-        if not np.isfinite(total_area) or total_area <= 0:
-            raise ValueError("The boundary mesh must have a finite, positive area.")
-        cumulative = np.cumsum(triangle_areas / total_area).astype(clt.float)
-        cumulative[-1] = 1.0
-
-        self.boundary_vertices = np.ascontiguousarray(vertices4)
-        self.boundary_indices = np.ascontiguousarray(indices4)
-        self.boundary_cumulative_areas = np.ascontiguousarray(cumulative)
-        self.n_boundary_triangles = len(faces)
-
-        # BVH leaves index the filtered triangle array used by the sampler.
-        self._boundary_bvh = TriangleBVH(vertices, faces)
+        density = boundary.density if isinstance(boundary, BoundaryMesh) else None
+        visual = boundary.visual.copy() if boundary.visual is not None else None
+        self.boundary = BoundaryMesh(
+            vertices=boundary.vertices,
+            faces=boundary.faces,
+            density=density,
+            metadata=dict(boundary.metadata),
+            visual=visual,
+        )
+        
 
     def get_source(self) -> str:
         """Return OpenCL definitions for boundary sampling and traversal."""
-        return r"""
-        #include "utils/core.cl"
-        """ + self._boundary_bvh.get_source() + r"""
-
-        typedef struct {
-            __global const float4* vertices;
-            __global const uint4* indices;
-            __global const float* cumulative_areas;
-            uint n_triangles;
-        } Boundary;
-
-        inline void domain_sample_boundary(
-            Boundary boundary,
-            uint2* rng_state,
-            float3* point,
-            float3* orientation,
-            uint* sampled_triangle,
-            float3* barycentric)
-        {
-            const float target = randu(rng_state);
-            uint lower = 0;
-            uint upper = boundary.n_triangles;
-            while (lower < upper) {
-                const uint middle = lower + (upper - lower) / 2;
-                if (boundary.cumulative_areas[middle] <= target) {
-                    lower = middle + 1;
-                } else {
-                    upper = middle;
-                }
-            }
-            const uint triangle_id = min(lower, boundary.n_triangles - 1);
-            *sampled_triangle = triangle_id;
-            const uint4 indices = boundary.indices[triangle_id];
-            const float3 a = boundary.vertices[indices.x].xyz;
-            const float3 b = boundary.vertices[indices.y].xyz;
-            const float3 c = boundary.vertices[indices.z].xyz;
-
-            const float root_u = sqrt(randu(rng_state));
-            const float v = randu(rng_state);
-            *barycentric = (float3)(1.0f - root_u, root_u * (1.0f - v), root_u * v);
-            const float3 sampled = (1.0f - root_u) * a
-                + root_u * (1.0f - v) * b
-                + root_u * v * c;
-            const float3 outward = normalize(cross(b - a, c - a));
-            *orientation = -outward;
-            *point = sampled + 1e-4f * (*orientation);
-        }
-
-        """
+        return self.boundary.get_source()
 
     def get_args(self, runtime: OpenCLRuntime) -> list[Any]:
         """Upload boundary data and return its OpenCL arguments.
@@ -132,17 +63,11 @@ class BaseDomain(ABC):
             runtime: Runtime for creating domain buffers.
 
         Returns:
-            Boundary vertices, triangle indices, normalized cumulative areas,
-            triangle count, and BVH data in ``DOMAIN_ARGS`` order.
+            Boundary vertices, triangle indices, the 64-bit cumulative mass,
+            vertex density, triangle count, total mass, last-positive triangle
+            ID, and BVH data in ``DOMAIN_ARGS`` order.
         """
-        return [
-            runtime.buffer_from_array(self.boundary_vertices, BufferAccess.READ_ONLY),
-            runtime.buffer_from_array(self.boundary_indices, BufferAccess.READ_ONLY),
-            runtime.buffer_from_array(
-                self.boundary_cumulative_areas, BufferAccess.READ_ONLY
-            ),
-            clt.uint(self.n_boundary_triangles),
-        ] + self._boundary_bvh.get_args(runtime)
+        return self.boundary.get_args(runtime)
 
     @abstractmethod
     def locate(
@@ -268,23 +193,13 @@ class Image(BaseDomain):
         """Return OpenCL source for image location and boundary sampling."""
         return super().get_source() + """
         #define DOMAIN_ARGS \\
-            __global const float4* domain_boundary_vertices, \\
-            __global const uint4* domain_boundary_indices, \\
-            __global const float* domain_boundary_cumulative_areas, \\
-            uint domain_n_boundary_triangles, \\
-            TRIANGLE_BVH_ARGS, \
+            BOUNDARY_ARGS, \\
             __global const int* domain_mask, \\
             const uint3 domain_dims, \\
             __global const float4* domain_inverse_affine
 
         #define DOMAIN_BUILD(d) \\
-            Boundary boundary = { \\
-                domain_boundary_vertices, \\
-                domain_boundary_indices, \\
-                domain_boundary_cumulative_areas, \\
-                domain_n_boundary_triangles \\
-            }; \\
-            TRIANGLE_BVH_BUILD(boundary_bvh) \
+            BOUNDARY_BUILD \\
             Domain d = { \\
                 boundary, boundary_bvh, domain_mask, domain_dims, domain_inverse_affine \\
             };
@@ -517,11 +432,7 @@ class Tetrahedral(BaseDomain):
         """Return OpenCL source for tetrahedron location and boundary sampling."""
         return super().get_source() + self._tetrahedron_bvh.get_source() + r"""
         #define DOMAIN_ARGS \
-            __global const float4* domain_boundary_vertices, \
-            __global const uint4* domain_boundary_indices, \
-            __global const float* domain_boundary_cumulative_areas, \
-            uint domain_n_boundary_triangles, \
-            TRIANGLE_BVH_ARGS, \
+            BOUNDARY_ARGS, \
             __global const float4* domain_barycentric_coefficients, \
             __global const float4* domain_bounds_min, \
             __global const float4* domain_bounds_max, \
@@ -530,11 +441,7 @@ class Tetrahedral(BaseDomain):
             TETRAHEDRON_BVH_ARGS
 
         #define DOMAIN_BUILD(d) \
-            Boundary boundary = { \
-                domain_boundary_vertices, domain_boundary_indices, \
-                domain_boundary_cumulative_areas, domain_n_boundary_triangles \
-            }; \
-            TRIANGLE_BVH_BUILD(boundary_bvh) \
+            BOUNDARY_BUILD \
             TETRAHEDRON_BVH_BUILD(tetrahedron_bvh) \
             Domain d = { \
                 boundary, boundary_bvh, domain_barycentric_coefficients, \
@@ -791,85 +698,3 @@ def contains(
 ) -> ContainsResult:
     """Check domain membership using the OpenCL integer locator."""
     return locate(domain, points, runtime=runtime) >= 0
-
-
-def seed(
-    domain: BaseDomain,
-    n_seeds: int,
-    rng: utils.RNGInput = None,
-    runtime: OpenCLRuntime | None = None,
-) -> np.ndarray:
-    """Generate seeds by sampling the domain boundary with OpenCL.
-
-    Each seed is sampled uniformly over the boundary surface area. Its
-    orientation points inward, and its location is offset slightly from the
-    boundary by the domain sampler.
-
-    Args:
-        domain: Domain providing boundary-sampling OpenCL code and arguments.
-        n_seeds: Number of seeds to generate.
-        rng: Integer seed, NumPy generator, or ``None`` for random sampling.
-
-    Returns:
-        An ``(n_seeds, 8)`` float32 array of homogeneous world-space
-        locations and inward orientations.
-
-    Raises:
-        ValueError: If ``n_seeds`` is not a non-negative integer.
-    """
-    if not isinstance(n_seeds, (int, np.integer)) or n_seeds < 0:
-        raise ValueError("n_seeds must be a non-negative integer.")
-    if n_seeds == 0:
-        return np.empty((0, 8), dtype=clt.float)
-    if runtime is None:
-        runtime = OpenCLRuntime()
-
-    rng_seed = utils.rng_uint32(rng)
-
-    source = domain.get_source() + """
-    __kernel void sample_domain_boundary(
-        DOMAIN_ARGS,
-        uint rng_seed,
-        uint n_seeds,
-        __global float4* locations,
-        __global float4* orientations)
-    {
-        const uint gid = get_global_id(0);
-        if (gid >= n_seeds) return;
-
-        DOMAIN_BUILD(domain)
-        uint2 rng_state = rng_init(rng_seed, gid);
-        float3 point;
-        float3 orientation;
-            uint triangle_id;
-        float3 barycentric;
-        domain_sample_boundary(
-            domain.boundary,
-            &rng_state,
-            &point,
-            &orientation,
-            &triangle_id,
-            &barycentric
-        );
-        locations[gid] = (float4)(point, 1.0f);
-        orientations[gid] = (float4)(orientation, 0.0f);
-    }
-    """
-
-    locations = np.empty((n_seeds, 4), dtype=clt.float)
-    orientations = np.empty((n_seeds, 4), dtype=clt.float)
-    locations_buffer = runtime.allocate_buffer(locations.nbytes)
-    orientations_buffer = runtime.allocate_buffer(orientations.nbytes)
-    args = domain.get_args(runtime) + [
-        clt.uint(rng_seed),
-        clt.uint(n_seeds),
-        locations_buffer,
-        orientations_buffer,
-    ]
-
-    program = runtime.build_program(source)
-    program.sample_domain_boundary(runtime.queue, (n_seeds,), None, *args)
-    runtime.copy_from_buffer(locations_buffer, locations, is_blocking=True)
-    runtime.copy_from_buffer(orientations_buffer, orientations, is_blocking=True)
-
-    return np.hstack((locations, orientations))

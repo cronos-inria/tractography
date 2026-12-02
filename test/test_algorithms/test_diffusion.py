@@ -81,14 +81,12 @@ class TestTractogram:
         fod = test.data.uniform_isotropic()
         affine = np.eye(4)
         nii = nib.nifti1.Nifti1Image(fod, affine)
-        seeds = tg.seeds.from_fod(nii, 1000, runtime=OpenCLRuntime())
-
         # Generate the tractogram.
-        tracto = run_tractogram(nii, seeds, tg.algorithm.Diffusion)
+        tracto = run_tractogram(nii, 1000, tg.algorithm.Diffusion)
         streamlines = tracto.streamlines
 
         # Verify the number of streamline produced.
-        assert len(streamlines) == len(seeds)
+        assert len(streamlines) == 1000
 
     def test_cross_dti(self):
         """Test tractography on the DTI cross dataset"""
@@ -96,33 +94,29 @@ class TestTractogram:
         # Prepare the data.
         tensor, wm, _ = test.data.tensor.cross()
         nii = nib.nifti1.Nifti1Image(tensor, tensor.affine)
-        seeds = tg.seeds.from_mask(wm, 1000)
-
         # Generate the tractogram.
         tracto = run_tractogram(
             tensor,
-            seeds,
+            1000,
             tg.algorithm.Diffusion,
             algorithm_options={"gamma": 5.0, "noise_variance": 0.05},
         )
         streamlines = tracto.streamlines
 
         # Verify the number of streamline produced.
-        assert len(streamlines) == len(seeds)
+        assert len(streamlines) == 1000
 
     def test_cross(self):
         """Test tractography on the cross dataset"""
 
         # Prepare the data.
         fod, wm, _ = test.data.cross()
-        seeds = tg.seeds.from_mask(wm, 1000)
-
         # Generate the tractogram.
-        tracto = run_tractogram(fod, seeds, tg.algorithm.Diffusion)
+        tracto = run_tractogram(fod, 1000, tg.algorithm.Diffusion)
         streamlines = tracto.streamlines
 
         # Verify the number of streamline produced.
-        assert len(streamlines) == len(seeds)
+        assert len(streamlines) == 1000
 
     def test_circle_dti(self):
         """Test diffusion tractography on the circle dataset, with DTI data"""

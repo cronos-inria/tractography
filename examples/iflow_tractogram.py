@@ -35,7 +35,7 @@ def main(output_path: Path = Path("iflow-tractogram.tck")) -> Path:
 
     # Sample 100 000 points on the domain boundary. Each seed includes an inward-
     # pointing orientation. A fixed random seed makes this example repeatable.
-    seeds = tg.domain.seed(domain, n_seeds=100000, rng=42)
+    seeds = tg.domain.boundary.seed(domain.boundary, n_seeds=100000, rng=42)
 
     # Each row stores a homogeneous position (x, y, z, 1) and direction
     # (dx, dy, dz, 0), matching the OpenCL float4 representation.
