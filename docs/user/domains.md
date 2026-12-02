@@ -108,14 +108,41 @@ domain = tg.domain.Tetrahedral(mesh.points[:, :3], tetrahedra)
 ## Generate seeds from the boundary
 
 Both `tg.domain.Image` and `tg.domain.Tetrahedral` expose a triangular boundary mesh: the exposed faces of nonzero image voxels, or the mesh faces belonging to only one tetrahedron.
-`tg.domain.seed` samples this surface proportional to triangle area, returns points slightly inside the boundary, and assigns each seed an inward-pointing surface-normal orientation.
+The boundary mesh has one `density` coefficient per vertex, initialized to one.
+`tg.domain.boundary.seed(domain.boundary, ...)` samples triangles in proportion to surface area multiplied by the mean of their three vertex densities, then samples within each triangle according to the piecewise-linear density field.
+It returns points slightly inside the boundary and assigns each seed an inward-pointing surface-normal orientation.
 The boundary and seed coordinates use world-space millimeters.
 Seed generation runs on OpenCL and creates a runtime when one is not supplied. Pass `runtime=` to reuse an existing runtime.
+
+### Boundary density
+
+Assign a non-negative coefficient to every boundary vertex to configure automatic seed locations.
+Coefficients define a piecewise-linear field across each triangle, so a zero/one vertex mask tapers across adjacent triangles instead of clipping the mesh at a sharp triangle boundary.
+Multiplying all coefficients by the same positive constant leaves the sampling distribution unchanged.
+The ROI helper assigns weight one to vertices inside an axis-aligned world-space box and optionally applies a linear distance falloff outside it:
+
+```python
+import numpy as np
+import tractography as tg
+
+domain = tg.domain.Image(wm_image)
+domain.boundary.density = tg.domain.boundary.density.from_roi(
+    domain.boundary,
+    roi=np.array([[-20, -20, -20], [20, 20, 20]]),
+    falloff=5.0,
+)
+seeds = tg.domain.boundary.seed(domain.boundary, n_seeds=1000, rng=42)
+```
+
+The helper returns coefficients without mutating the boundary; direct assignment of a custom per-vertex array is also supported.
+`tg.tractogram`, TOD, and connectome operations that generate boundary starts use this same configured density.
+Changing the density changes the starting distribution and therefore the resulting tracking summaries.
+Connectome output retains its existing barycentric vertex-weight deposition and is not multiplied by the density a second time.
 
 ```python
 # Generate 1,000 boundary seeds. The optional RNG input makes the sampling
 # reproducible on the same OpenCL implementation.
-seeds = tg.domain.seed(domain, n_seeds=1000, rng=42)
+seeds = tg.domain.boundary.seed(domain.boundary, n_seeds=1000, rng=42)
 
 print(seeds[0, :3])
 print(seeds[0, 4:7])

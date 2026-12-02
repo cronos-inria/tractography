@@ -169,10 +169,8 @@ class TestTractogram:
         fod = test.data.uniform_isotropic()
         affine = np.eye(4)
         nii = nib.nifti1.Nifti1Image(fod, affine)
-        seeds = tg.seeds.from_fod(nii, 1000, runtime=OpenCLRuntime())
-
         # Generate the tractogram.
-        tractogram = run_tractogram(nii, seeds, tg.algorithm.Transport)
+        tractogram = run_tractogram(nii, 1000, tg.algorithm.Transport)
 
         # In an isotropic field, transport tractography should produce only
         # straight lines.
@@ -185,11 +183,9 @@ class TestTractogram:
 
         # Prepare the data.
         fod, wm, _ = test.data.cross()
-        seeds = tg.seeds.from_mask(wm, 10000)
-
         # Generate the tractogram.
         tractogram = run_tractogram(
-            tg.nifti.multiply(fod, wm), seeds, tg.algorithm.Transport
+            tg.nifti.multiply(fod, wm), 10000, tg.algorithm.Transport
         )
 
         # Streamlines should cover the whole cross, but not go outside of it.

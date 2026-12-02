@@ -38,10 +38,10 @@ def tractogram(
         domain: Region in which tracking is allowed to continue.
         field: Spatial field of local-model parameters. Its parameter count
             must match ``algorithm.local_model.n_parameters``.
-        seeds: Array with shape ``(n_seeds, 8)``. Each row contains the
-            homogeneous position ``(x, y, z, 1)`` followed by the homogeneous
-            direction ``(dx, dy, dz, 0)``. Positions are interpreted in the
-            coordinate system used by the domain and field.
+        seeds: Array with shape ``(n_seeds, 8)`` containing homogeneous
+            positions ``(x, y, z, 1)`` and directions ``(dx, dy, dz, 0)``.
+            Directions are normalized before tracking, and positions are
+            interpreted in the coordinate system used by the domain and field.
         save_at: Distance interval between saved streamline points, in the
             coordinate units used by the inputs. Defaults to ``1.0``.
         maximum_streamline_length: Maximum length reserved for each

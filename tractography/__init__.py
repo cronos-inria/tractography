@@ -46,7 +46,9 @@ def connectome(
     returned as a sparse matrix, with vertex indices in ``labels``. When a
     segmentation is supplied, boundary vertices are assigned to their nearest
     positive segmentation voxel within ``distance_upper_bound``. The directed
-    boundary matrix is aggregated by region without symmetrizing it.
+    boundary matrix is aggregated by region without symmetrizing it. Its start
+    distribution follows the selected domain's boundary density; per-track
+    barycentric deposition is unchanged and is not multiplied by density.
 
     Args:
         field: A supported 4D NIfTI image or a prepared spatial field.
@@ -219,10 +221,11 @@ def tod(
     ``field`` may be a supported four-dimensional NIfTI image or an existing
     spatial field. For an image, the local model is inferred from its
     coefficient count. If ``algorithm`` is omitted, transport is selected.
-    Seeds are sampled from the boundary of ``domain``. When no domain is
-    supplied, nonzero image-field voxels define it. The TOD is accumulated on
-    the field's image grid. For a custom field, an image-backed domain is
-    required to define the output grid.
+    Seeds are sampled from the piecewise-linear density on the boundary of
+    ``domain`` (uniform by default). When no domain is supplied, nonzero
+    image-field voxels define it. The TOD is accumulated on the field's image
+    grid. For a custom field, an image-backed domain is required to define the
+    output grid.
 
     Args:
         field: A supported 4D NIfTI image or a prepared spatial field.
@@ -393,9 +396,10 @@ def tractogram(
     created by this package.
 
     ``seeds`` may be an array with shape ``(n_seeds, 8)`` or an integer count.
-    Each array row contains a homogeneous position ``(x, y, z, 1)`` and
-    direction ``(dx, dy, dz, 0)``. An integer samples seed locations uniformly
-    on the domain boundary, nudges them slightly inside the domain, and points
+    Array rows use the canonical layout ``(x, y, z, 1, dx, dy, dz, 0)``.
+    Directions are normalized. An integer samples seed
+    locations from the piecewise-linear density on the domain boundary
+    (uniform by default), nudges them slightly inside the domain, and points
     each seed inward.
 
     Example:
@@ -406,8 +410,8 @@ def tractogram(
 
     Args:
         field: A supported 4D NIfTI image or a prepared spatial field.
-        seeds: An ``(n_seeds, 8)`` array of homogeneous seed positions and
-            directions, or a non-negative number of boundary seeds to generate.
+        seeds: An ``(n_seeds, 8)`` array of seed positions and directions, or
+            a non-negative number of boundary seeds to generate.
         domain: Optional tracking domain, either a domain object or a 3D
             NiBabel ``SpatialImage``. If omitted, nonzero image-field voxels
             are used.
@@ -525,8 +529,8 @@ def tractogram(
     if isinstance(seeds, (int, np.integer)):
         if runtime is None:
             runtime = OpenCLRuntime()
-        seeds = domain_module.seed(
-            tracking_domain, n_seeds, rng=rng, runtime=runtime
+        seeds = domain_module.boundary.seed(
+            tracking_domain.boundary, n_seeds, rng=rng, runtime=runtime
         )
     if len(seeds) == 0:
         return Tractogram([], affine_to_rasmm=np.eye(4))

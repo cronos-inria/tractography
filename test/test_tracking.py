@@ -240,6 +240,51 @@ def test_connectome_returns_piecewise_linear_boundary_matrix():
 	assert 0.0 < matrix.sum() <= 16.0 + 1e-5
 
 
+def test_tod_and_connectome_respect_boundary_density():
+	"""Shared automatic starts use density without reweighting connectome deposits."""
+	mask = np.zeros((5, 1, 1), dtype=np.uint8)
+	mask[0, 0, 0] = 1
+	mask[4, 0, 0] = 1
+	domain = tg.domain.Image(Nifti1Image(mask, np.eye(4)))
+	first_component = domain.boundary.vertices[:, 0] < 2.0
+	density = np.zeros(len(domain.boundary.vertices), dtype=np.float32)
+	density[first_component] = 1.0
+	domain.boundary.density = density
+
+	field_data = np.zeros((5, 1, 1, 15), dtype=np.float32)
+	field_data[..., 0] = 1.0
+	field = tg.field.Image(Nifti1Image(field_data, np.eye(4)))
+	algorithm = tg.algorithm.Transport(
+		tg.local.RealSymmetricSphericalHarmonics(15), step_size=0.1, gamma=0.0
+	)
+
+	tod_image = tg.tracking.tod(
+		algorithm,
+		domain,
+		field,
+		Nifti1Image(np.zeros((5, 1, 1), dtype=np.float32), np.eye(4)),
+		n_seeds=64,
+		maximum_streamline_length=0.3,
+		rng=90210,
+	)
+	tod_values = tod_image.get_fdata()
+	assert np.any(tod_values[0] != 0.0)
+	assert np.all(tod_values[4] == 0.0)
+
+	matrix = tg.tracking.connectome(
+		algorithm,
+		domain,
+		field,
+		n_seeds=64,
+		maximum_streamline_length=2.0,
+		rng=90210,
+	)
+	row_mass = np.asarray(matrix.sum(axis=1)).reshape(-1)
+	assert np.any(row_mass[first_component] > 0.0)
+	assert np.all(row_mass[~first_component] == 0.0)
+	assert 0.0 < matrix.sum() <= 64.0 + 1e-5
+
+
 def test_connectome_zero_seeds_returns_empty_csr_without_opencl():
 	"""An empty seed request returns an empty sparse matrix immediately."""
 	domain = tg.domain.Image(

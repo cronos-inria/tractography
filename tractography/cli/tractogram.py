@@ -18,12 +18,10 @@ _SAVE_AT = 1.0
 _MAXIMUM_STREAMLINE_LENGTH = 300.0
 _MINIMUM_STREAMLINE_LENGTH = 0.0
 _BATCH_SIZE = 50_000
-_N_SEEDS = 1_000_000
-
 _DESCRIPTION = """
 Generate streamlines from a local-model image and optional seed input. The seed
-input can be a seed file or a count of boundary seeds to generate. TRX output is
-written incrementally in batches.
+input can be a seed file or a number of boundary seeds to generate. TRX output
+is written incrementally in batches.
 """
 _HELP = "perform diffusion MRI tractography"
 
@@ -68,7 +66,7 @@ def _tracking_components(
 def main(
     field_path: Path,
     tractogram_path: Path,
-    seeds_path: Path | int | None = None,
+    seeds_path: Path | None = None,
     domain_path: Path | None = None,
     algorithm: tg.algorithm.Algorithm = cli_utils.DEFAULT_ALGORITHM,
     save_at: float = _SAVE_AT,
@@ -76,6 +74,7 @@ def main(
     minimum_streamline_length: float = _MINIMUM_STREAMLINE_LENGTH,
     batch_size: int = _BATCH_SIZE,
     rng: int | None = None,
+    n_seeds: int = cli_utils.DEFAULT_N_SEEDS,
 ) -> None:
     """Load file inputs and delegate tracking to :func:`tractography.tractogram`.
 
@@ -90,24 +89,25 @@ def main(
         if rng is None
         else cli_utils.make_tracking_algorithm(field, algorithm, rng)
     )
+    if (
+        not isinstance(n_seeds, (int, np.integer))
+        or isinstance(n_seeds, (bool, np.bool_))
+        or n_seeds < 0
+    ):
+        raise ValueError("n_seeds must be a non-negative integer.")
     if tractogram_path.suffix.lower() == ".trx":
-        if seeds_path is None:
-            seed_count = _N_SEEDS
-        elif isinstance(seeds_path, int):
-            seed_count = seeds_path
-        else:
-            seed_count = None
-        if seed_count is not None and seed_count < 0:
-            raise ValueError("The number of seeds must be non-negative.")
         components = _tracking_components(field, tracking_algorithm, domain)
-        if seed_count is not None:
+        if seeds_path is None:
             seeds = (
-                tg.domain_module.seed(components.domain, seed_count)
+                tg.domain_module.boundary.seed(
+                    components.domain.boundary, n_seeds
+                )
                 if rng is None
-                else tg.domain_module.seed(components.domain, seed_count, rng=rng)
+                else tg.domain_module.boundary.seed(
+                    components.domain.boundary, n_seeds, rng=rng
+                )
             )
         else:
-            assert isinstance(seeds_path, Path)
             seeds = tg.seeds.load(seeds_path)
         _write_trx_batches(
             field,
@@ -121,10 +121,8 @@ def main(
         )
         return
 
-    if seeds_path is None or isinstance(seeds_path, int):
-        seeds = _N_SEEDS if seeds_path is None else seeds_path
-        if seeds < 0:
-            raise ValueError("The number of seeds must be non-negative.")
+    if seeds_path is None:
+        seeds = n_seeds
     else:
         seeds = tg.seeds.load(seeds_path)
 
@@ -137,7 +135,7 @@ def main(
         maximum_streamline_length=maximum_streamline_length,
         minimum_streamline_length=minimum_streamline_length,
         batch_size=batch_size,
-        **({} if rng is None else {"rng": rng}),
+        rng=rng,
     )
     nib.streamlines.tck.TckFile(result).save(tractogram_path)
 
@@ -229,17 +227,15 @@ def add_parser(subparsers):
         "tractogram", description=_DESCRIPTION, help=_HELP
     )
     parser.add_argument("field_path", type=Path, help="4D local-model NIfTI image")
-    parser.add_argument(
+    seed_options = parser.add_mutually_exclusive_group()
+    seed_options.add_argument(
         "--seeds",
         dest="seeds_path",
-        type=_parse_seed_input,
-        default=None,
-        metavar="PATH|COUNT",
-        help=(
-            "seed file path or integer seed count sampled from the domain "
-            f"boundary (default: {_N_SEEDS} when omitted)"
-        ),
+        type=Path,
+        metavar="PATH",
+        help="path to a text or TCK seed-array file",
     )
+    cli_utils.add_n_seeds_argument(seed_options)
     parser.add_argument(
         "tractogram_path", type=Path, help="output tractogram (.tck or .trx)"
     )
@@ -270,14 +266,3 @@ def add_parser(subparsers):
     )
     parser.set_defaults(func=main)
     return parser
-
-
-def _parse_seed_input(value: str) -> Path | int:
-    """Interpret an integer seed argument as a count and other values as paths."""
-    try:
-        n_seeds = int(value)
-    except ValueError:
-        return Path(value)
-    if n_seeds < 0:
-        raise argparse.ArgumentTypeError("seed count must be non-negative")
-    return n_seeds

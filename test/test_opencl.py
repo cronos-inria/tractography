@@ -6,21 +6,21 @@ import tractography.opencl as opencl
 from tractography.opencl import BufferAccess, OpenCLRuntime
 
 
-def test_runtime_builds_packaged_kernels_and_strictly_requires_templates():
+def test_runtime_builds_template_kernels_and_requires_all_values(tmp_path, monkeypatch):
+    kernel_dir = tmp_path / "template kernels"
+    kernel_dir.mkdir()
+    (kernel_dir / "probe.cl").write_text(
+        "#define INCLUDED_VALUE $value\n"
+        "__kernel void probe(__global int *result) { *result = INCLUDED_VALUE; }",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(opencl, "_KERNEL_DIR", kernel_dir)
     runtime = OpenCLRuntime()
 
     with pytest.raises(KeyError):
-        runtime.build_kernel_program("utils/seeds.cl")
+        runtime.build_kernel_program("probe.cl")
 
-    program = runtime.build_kernel_program(
-        "utils/seeds.cl",
-        {
-            "model": "MODEL_DTI",
-            "n_coefficients": 6,
-            "n_seeds": 1,
-            "nnz": 1,
-        },
-    )
+    program = runtime.build_kernel_program("probe.cl", {"value": 7})
     assert program.context.int_ptr == runtime.context.int_ptr
 
 

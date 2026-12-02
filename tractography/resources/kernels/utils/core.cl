@@ -124,6 +124,11 @@ inline uint MWC64X(uint2 *state)
     return res;                       // Return the next result
 }
 
+inline ulong randu64(uint2 *state)
+{
+    return ((ulong)MWC64X(state) << 32) | (ulong)MWC64X(state);
+}
+
 // Mix a host-provided seed and work-item ID into a per-work-item MWC64X state.
 inline uint rng_mix32(uint value)
 {
@@ -146,6 +151,10 @@ inline uint2 rng_init(uint seed, uint stream_id)
 //
 inline float randu(uint2 *state) {
 	return (MWC64X(state) >> 8) * 0x1p-24f;
+}
+
+inline float randexp(uint2 *state) {
+    return -log(max(randu(state), 0x1p-24f));
 }
 
 // Returns an integer in the range [0, max - 1] with uniform distribution.

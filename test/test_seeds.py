@@ -1,222 +1,99 @@
-from collections import namedtuple
-from unittest.mock import patch
-
-import nibabel as nib
+from nibabel.streamlines.tck import TckFile
+from nibabel.streamlines.tractogram import Tractogram
 import numpy as np
 import pytest
 
 import tractography as tg
-from tractography.opencl import OpenCLRuntime
-import test
-import test.data.tensor
+import tractography.cli
 
-def test_validate_seed_array_returns_contiguous_float32():
-    """The public validator normalizes dtype and memory layout."""
-    seeds = np.zeros((3, 16), dtype=np.float64)[:, ::2]
-    seeds[:, 3] = 1.0
+
+def test_volume_and_surface_seeders_are_removed_from_public_module():
+    assert not hasattr(tg.seeds, "from_mask")
+    assert not hasattr(tg.seeds, "from_fod")
+    assert not hasattr(tg.seeds, "from_surface")
+
+
+def test_seed_generation_cli_commands_are_removed():
+    with pytest.raises(SystemExit):
+        tractography.cli.parse_arguments(["seeds", "from-fod"])
+
+
+def test_validate_seed_array_returns_contiguous_float32_and_normalizes():
+    seeds = np.zeros((2, 16), dtype=np.float64)[:, ::2]
+    seeds[:] = [[1, 2, 3, 1, 2, 0, 0, 0], [4, 5, 6, 1, 0, 3, 4, 0]]
 
     validated = tg.seeds.validate_seed_array(seeds)
 
-    assert validated.shape == (3, 8)
+    assert validated.shape == (2, 8)
     assert validated.dtype == np.float32
     assert validated.flags.c_contiguous
+    np.testing.assert_allclose(np.linalg.norm(validated[:, 4:7], axis=1), 1.0)
+    np.testing.assert_allclose(validated[:, 4:7], [[1, 0, 0], [0, 0.6, 0.8]])
 
 
-class TestFromSurface:
-    def test_simple(self, tmp_path):
-        """Test the simplest use-case"""
-
-        Surface = namedtuple("Surface", ["vertices", "triangles"])
-        vertices = np.array([[0, 0, 0], [0, 0.5, 0], [1, 0, 0]])
-        triangles = np.array([[0, 1, 2]])
-        surface = Surface(vertices, triangles)
-
-        seeds = tg.seeds.from_surface(surface, 10, rng=7)
-        repeated = tg.seeds.from_surface(surface, 10, rng=7)
-        np.testing.assert_array_equal(seeds, repeated)
-
-        # Seeds use one homogeneous eight-column representation.
-        assert seeds.shape == (10, 8)
-        assert seeds.dtype == np.float32
-        np.testing.assert_array_equal(seeds[:, 3], 1.0)
-        np.testing.assert_array_equal(seeds[:, 7], 0.0)
-
-        # The normal is unit length.
-        lengths = np.linalg.norm(seeds[:, 4:7], axis=1)
-        np.testing.assert_almost_equal(lengths, np.ones((10,)))
-
-        # Test simple saving and loading to .tck.
-        seeds_path = tmp_path / "cross-seeds-from-surface.txt"
-        tg.seeds.save(seeds_path, seeds)
-        loaded = tg.seeds.load(seeds_path)
-
-        np.testing.assert_array_almost_equal(loaded[:, :3], seeds[:, :3])
-        np.testing.assert_array_almost_equal(loaded[:, 4:7], seeds[:, 4:7])
-
-        seeds = tg.seeds.from_surface(surface, 10, cone_angle=25)
-
-        # The correct number of seeds.
-        assert seeds.shape == (10, 8)
-
-        # The normal is unit length.
-        lengths = np.linalg.norm(seeds[:, 4:7], axis=1)
-        np.testing.assert_almost_equal(lengths, np.ones((10,)))
-
-        # The angle is respected.
-        for orientation in seeds[1:, 4:7]:
-            angle = np.rad2deg(np.arccos(np.dot(seeds[0, 4:7], orientation)))
-            assert angle <= 50
+def test_validate_seed_array_rejects_six_columns():
+    with pytest.raises(ValueError, match=r"\(n_seeds, 8\)"):
+        tg.seeds.validate_seed_array([[1, 2, 3, 0, 3, 4]])
 
 
-class TestFromODF:
-    def test_simple(self, tmp_path):
-        """Test the simplest use-case"""
-
-        fod, wm, _ = test.data.cross()
-        seeds = tg.seeds.from_mask(wm, 1000, rng=123)
-        assert wm._fdata_cache is None
-        repeated = tg.seeds.from_mask(wm, 1000, rng=np.random.default_rng(123))
-        np.testing.assert_array_equal(seeds, repeated)
-
-        seeds = tg.seeds.from_fod(fod, 10000, use_opencl=False, rng=456)
-        assert fod._fdata_cache is None
-        assert seeds.shape == (10000, 8)
-        repeated = tg.seeds.from_fod(fod, 10000, use_opencl=False, rng=456)
-        np.testing.assert_array_equal(seeds, repeated)
-
-        # Test simple saving and loading to .tck.
-        seeds_path = tmp_path / "cross-seeds-from-fod.tck"
-        tg.seeds.save(seeds_path, seeds)
-        loaded = tg.seeds.load(seeds_path)
-
-        np.testing.assert_array_almost_equal(loaded[:, :3], seeds[:, :3])
-        np.testing.assert_array_almost_equal(loaded[:, 4:7], seeds[:, 4:7])
-
-        # Every backend returns the canonical array layout.
-        seeds = tg.seeds.from_fod(fod, 10000, use_opencl=False)
-        assert seeds.shape == (10000, 8)
-
-        # Saving and loading in an unknow filetype raises and error.
-        with pytest.raises(ValueError):
-            tg.seeds.save(tmp_path / "oups.tyk", seeds)
-        with pytest.raises(ValueError):
-            tg.seeds.load(tmp_path / "oups.tyk")
-
-    def test_empty_opencl_request_does_not_create_runtime(self):
-        fod, _, _ = test.data.cross()
-
-        with patch("tractography.seeds.OpenCLRuntime") as runtime_factory:
-            result = tg.seeds.from_fod(fod, 0)
-
-        assert result.shape == (0, 8)
-        assert result.dtype == np.float32
-        runtime_factory.assert_not_called()
+@pytest.mark.parametrize(
+    "seeds, message",
+    [
+        (np.ones((2, 6)), "shape"),
+        (np.ones((2, 7)), "shape"),
+        (np.array([[0, 0, 0, 1, np.nan, 0, 0, 0]]), "finite"),
+        (np.array([[0, 0, 0, 1, 0, 0, 0, 0]]), "non-zero"),
+        (np.array([[0, 0, 0, 0, 1, 0, 0, 0]]), "homogeneous"),
+    ],
+)
+def test_validate_seed_array_rejects_invalid_values(seeds, message):
+    with pytest.raises(ValueError, match=message):
+        tg.seeds.validate_seed_array(seeds)
 
 
-class TestOpenCLFromFOD:
-    """Test generating seeds on using the OpenCL implementation"""
+def test_save_and_load_text_accept_string_paths_and_normalize(tmp_path):
+    seed_path = str(tmp_path / "seeds.txt")
+    seeds = np.array([[1, 2, 3, 1, 0, 3, 4, 0]], dtype=np.float64)
 
-    def test_simple(self):
-        """Test the simple case of generating seeds using OpenCL"""
+    tg.seeds.save(seed_path, seeds)
+    loaded = tg.seeds.load(seed_path)
 
-        # Generate fake data.
-        n_seeds = 100000
-        fod, mask, _ = test.data.cross()
-        fod = tg.nifti.multiply(fod, mask)
-        seeds = tg.seeds.from_fod(
-            fod,
-            n_seeds,
-            use_opencl=True,
-        )
-        assert fod._fdata_cache is None
+    assert np.loadtxt(seed_path).shape == (6,)
+    np.testing.assert_allclose(loaded, [[1, 2, 3, 1, 0, 0.6, 0.8, 0]])
 
-        # All points must be in the grid.
-        assert np.all(seeds[:, :3] >= -0.5)
-        assert np.all(seeds[:, :3] <= 9.5)
-        assert np.allclose(np.linalg.norm(seeds[:, 4:7], axis=1), 1)
 
-    @staticmethod
-    def _orientation_second_moment(orientations, weights=None):
-        if weights is None:
-            weights = np.full(len(orientations), 1.0 / len(orientations))
-        return np.einsum("n,ni,nj->ij", weights, orientations, orientations)
+def test_save_and_load_tck_vectorized_round_trip(tmp_path):
+    seed_path = tmp_path / "seeds.tck"
+    seeds = np.array(
+        [[0, 1, 2, 1, 2, 0, 0, 0], [3, 4, 5, 1, 0, 3, 4, 0]],
+        dtype=np.float32,
+    )
 
-    @staticmethod
-    def _sh_probabilities(coefficients, directions):
-        azimuths, colatitudes, _ = tg.utils.cart2sph(*directions.T)
-        ishtmtx, _ = tg.utils.ishtmtx(azimuths, colatitudes, 45)
-        values = np.dot(ishtmtx, coefficients)
+    tg.seeds.save(seed_path, seeds)
+    loaded = tg.seeds.load(str(seed_path))
 
-        scaled = 100.0 * values
-        weights = np.where(
-            scaled < 30.0,
-            np.log1p(np.exp(np.clip(scaled, -700.0, 30.0))) / 100.0,
-            values,
-        )
-        probabilities = np.maximum(weights, 0.0)
-        return probabilities / np.sum(probabilities)
+    np.testing.assert_allclose(
+        loaded, tg.seeds.validate_seed_array(seeds), atol=2e-6
+    )
 
-    @staticmethod
-    def _dti_probabilities(coefficients, directions):
-        tensor = np.array(
-            [
-                [coefficients[0], coefficients[3], coefficients[4]],
-                [coefficients[3], coefficients[1], coefficients[5]],
-                [coefficients[4], coefficients[5], coefficients[2]],
-            ]
-        )
-        values = np.einsum("ni,ij,nj->n", directions, tensor, directions)
-        probabilities = np.maximum(values, 0.0)
-        return probabilities / np.sum(probabilities)
 
-    def test_orientation_distribution_matches_sh_fod(self):
-        n_seeds = 60000
-        runtime = OpenCLRuntime()
-        directions = tg.utils.fibonacci_sphere(1000)
+def test_load_tck_rejects_zero_tangent(tmp_path):
+    seed_path = tmp_path / "zero-tangent.tck"
+    streamlines = Tractogram(
+        [np.array([[1, 2, 3], [1, 2, 3]], dtype=np.float32)],
+        affine_to_rasmm=np.eye(4),
+    )
+    TckFile(streamlines).save(seed_path)
 
-        sh_fod, _, _ = test.data.cross()
-        coefficients = sh_fod.get_fdata()[5, 1, 0]
-        fod = np.zeros((1, 1, 1, 45), dtype=np.float32)
-        fod[0, 0, 0] = coefficients
-        nii = nib.nifti1.Nifti1Image(fod, sh_fod.affine)
+    with pytest.raises(ValueError, match="non-zero"):
+        tg.seeds.load(seed_path)
 
-        seeds = tg.seeds.from_fod(
-            nii,
-            n_seeds,
-            use_opencl=True,
-            runtime=runtime,
-        )
-        orientations = seeds[:, 4:7]
 
-        expected = self._orientation_second_moment(
-            directions, self._sh_probabilities(coefficients, directions)
-        )
-        empirical = self._orientation_second_moment(orientations)
+def test_unknown_seed_file_extension_raises(tmp_path):
+    seed_path = tmp_path / "seeds.unknown"
+    seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
 
-        np.testing.assert_allclose(empirical, expected, atol=2e-2)
-
-    def test_orientation_distribution_matches_dti_fod(self):
-        n_seeds = 60000
-        runtime = OpenCLRuntime()
-        directions = tg.utils.fibonacci_sphere(1000)
-
-        dti_fod, _, _ = test.data.tensor.cross()
-        coefficients = dti_fod.get_fdata()[10, 1, 0]
-        fod = np.zeros((1, 1, 1, 6), dtype=np.float32)
-        fod[0, 0, 0] = coefficients
-        nii = nib.nifti1.Nifti1Image(fod, dti_fod.affine)
-
-        seeds = tg.seeds.from_fod(
-            nii,
-            n_seeds,
-            use_opencl=True,
-            runtime=runtime,
-        )
-        orientations = seeds[:, 4:7]
-
-        expected = self._orientation_second_moment(
-            directions, self._dti_probabilities(coefficients, directions)
-        )
-        empirical = self._orientation_second_moment(orientations)
-
-        np.testing.assert_allclose(empirical, expected, atol=2e-2)
+    with pytest.raises(ValueError, match="Unknown file type"):
+        tg.seeds.save(seed_path, seeds)
+    with pytest.raises(ValueError, match="Unknown file type"):
+        tg.seeds.load(seed_path)
