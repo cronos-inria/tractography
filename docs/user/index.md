@@ -8,7 +8,7 @@ Start with [Installation](installation.md), then try the [Getting Started quicks
 
 - [Tracking](tracking.md) — generate and save tractograms with `tg.tractogram`.
 - [Domains](domains.md) — define the tracking region from an image or a tetrahedral mesh.
-- [Image fields](image-fields.md) — evaluate model parameters from a 4D image.
+- [Fields](fields.md) — evaluate model parameters from a 4D image.
 - [Domain interface](../developer/domains.md) and [Fields](../developer/fields.md) — shared interfaces and available implementations.
 - [Local models](../concepts/local-models.md) — supported coefficient layouts and model selection.
 

@@ -1,4 +1,4 @@
-# Image Fields
+# Fields
 
 `tg.field.Image` is an implementation of the field interface described in the [Developer Guide](../developer/fields.md).
 It stores a vector of local parameters at each voxel and evaluates those vectors at world-space points.
@@ -43,17 +43,11 @@ points = np.array(
     dtype=np.float32,
 )
 
-# NumPy implementation for direct evaluation.
-reference_result = field.evaluate(points)
-print(reference_result)  # [[1. 2.]
-                         #  [0. 0.]]
-
-# OpenCL implementation, which requires an available OpenCL runtime.
 result = tg.field.evaluate(field, points)
 print(result)  # [[1. 2.]
                #  [0. 0.]]
 ```
 
-`field.evaluate(points)` is the NumPy reference implementation.
-`tg.field.evaluate(field, points)` evaluates the field with OpenCL and returns the same values.
-Both methods take world-space points with shape `(n_points, 3)` and return a float32 array with shape `(n_points, n_parameters)`.
+`tg.field.evaluate(field, points)` evaluates the field with OpenCL and creates a runtime when one is not supplied.
+Pass `runtime=` to reuse an existing `tg.opencl.OpenCLRuntime`.
+It takes world-space points with shape `(n_points, 3)` and returns a float32 array with shape `(n_points, n_parameters)`.

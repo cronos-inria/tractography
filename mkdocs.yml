@@ -25,7 +25,7 @@ nav:
       - Getting Started: user/getting-started.md
       - Tracking Workflow: user/tracking.md
       - Domains: user/domains.md
-      - Image Fields: user/image-fields.md
+      - Fields: user/fields.md
     - Concepts:
       - Overview: concepts/index.md
       - Conventions: concepts/conventions.md
