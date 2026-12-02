@@ -2,7 +2,7 @@
 
 After [installing tractography](installation.md), run this first tracking workflow.
 
-Both sections below use the public example dataset: a four-dimensional FOD image storing spherical-harmonic coefficients (`sub-001_fod.nii.gz`) and a FreeSurfer white-matter segmentation (`wm.mgz`) used as the tracking domain.
+Both sections below use the public example dataset: a four-dimensional FOD image storing spherical-harmonic coefficients (`sub-001_fod.nii.gz`) and a FreeSurfer white-matter segmentation (`wm.mgz`) used as the tracking [domain](domains.md).
 The FOD image uses a real, symmetric spherical-harmonics representation with `lmax = 8` (45 coefficients per voxel), the same basis used by [DIPY](https://dipy.org/) and [MRtrix3](https://www.mrtrix.org/).
 Every nonzero voxel of `wm.mgz` is a white-matter voxel, so it can be passed directly as a voxel domain without building a separate mask.
 The dataset is downloaded on first use and cached, so later runs reuse the downloaded files.
@@ -51,7 +51,7 @@ Run `tractography tractogram --help` for the remaining options, such as `--save-
 ## Python interface
 
 `tg.data.download` downloads and caches the same dataset, and `tg.tractogram` is the main entry point for tracking.
-Passing a 4D FOD image infers the local model automatically, and passing the `wm.mgz` image directly as `domain` uses its nonzero voxels as the voxel domain:
+Passing a 4D FOD image infers the [local model](local-models.md) automatically, and passing the `wm.mgz` image directly as `domain` uses its nonzero voxels as the voxel domain:
 
 ```python
 import nibabel as nib
@@ -84,7 +84,7 @@ nib.streamlines.save(diffusion_tractogram, "diffusion-tractogram.tck")
 
 `tg.algorithm.Deterministic` and `tg.algorithm.Probabilistic` are constructed the same way, from the same `local_model`, and passed as `algorithm=` to `tg.tractogram`.
 
-For a lower-level walkthrough that builds the domain, field, and local model objects explicitly, see `examples/iflow_tractogram.py`:
+For a lower-level walkthrough that builds the [domain](domains.md), [field](fields.md), and [local model](local-models.md) objects explicitly, see `examples/iflow_tractogram.py`:
 
 ```python
 --8<-- "examples/iflow_tractogram.py"
