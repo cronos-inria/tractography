@@ -43,14 +43,14 @@ def add_n_seeds_argument(parser: argparse._ActionsContainer) -> None:
 
 
 def add_domain_argument(parser: argparse.ArgumentParser):
-    """Add an optional NIfTI/MGZ image or VTU tetrahedral-domain argument."""
+    """Add an optional image, VTU mesh, or saved-domain argument."""
     parser.add_argument(
         "--domain",
         dest="domain_path",
         type=Path,
         help=(
-            "optional 3D NIfTI/MGZ domain image or .vtu tetrahedral mesh; "
-            "defaults to nonzero field voxels"
+            "optional 3D NIfTI/MGZ image, .vtu tetrahedral mesh, or "
+            "tractography HDF5 domain (.h5/.hdf5); defaults to nonzero field voxels"
         ),
     )
 
@@ -59,6 +59,8 @@ def load_domain(domain_path: Path | None) -> DomainInput | None:
     """Load a domain image or a tetrahedral mesh from a CLI path."""
     if domain_path is None:
         return None
+    if domain_path.suffix.lower() in {".h5", ".hdf5"}:
+        return tg.domain.load(domain_path)
     if domain_path.suffix.lower() == ".mgz":
         domain_image = nib.loadsave.load(domain_path)
         if not isinstance(domain_image, SpatialImage):

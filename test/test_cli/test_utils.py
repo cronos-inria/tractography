@@ -116,3 +116,16 @@ def test_load_domain_reads_mgz_image(tmp_path):
     assert isinstance(domain, tg.domain.Image)
     np.testing.assert_array_equal(domain.values, data)
     np.testing.assert_allclose(np.linalg.inv(domain.inverse_affine), affine, atol=1e-5)
+
+
+def test_load_domain_reads_saved_hdf5_domain(tmp_path):
+    image = Nifti1Image(np.ones((2, 2, 2), dtype=np.uint8), np.eye(4))
+    expected = tg.domain.Image(image)
+    path = tmp_path / "saved-domain.h5"
+    tg.domain.save(expected, path)
+
+    actual = load_domain(path)
+
+    assert isinstance(actual, tg.domain.Image)
+    np.testing.assert_array_equal(actual.values, expected.values)
+    np.testing.assert_array_equal(actual.boundary.faces, expected.boundary.faces)

@@ -150,6 +150,28 @@ domain.boundary.density = tg.domain.boundary.density.from_labels(
 seeds = tg.domain.boundary.seed(domain.boundary, n_seeds=1000, rng=42)
 ```
 
+## Save and reuse a configured domain
+
+Save a constructed domain after setting its boundary density or other supported configuration to reuse the resolved tracking domain without repeating construction.
+The single-file HDF5 format stores the locator data and current boundary geometry, labels, and density.
+It does not retain the original segmentation or mesh, excluded source cells, or the label-selection options used to create the domain.
+
+```python
+tg.domain.save(domain, "white-matter-domain.h5")
+saved_domain = tg.domain.load("white-matter-domain.h5")
+tractogram = tg.tractogram(fod_image, seeds=1000, domain=saved_domain)
+```
+
+The saved domain can also be supplied to the tractogram, TOD, or connectome CLI command with `--domain white-matter-domain.h5`.
+HDF5 is the canonical persistence format and is not directly visualized by ParaView under this package-specific schema.
+To inspect the boundary in ParaView, export its geometry and attached density and labels to VTU:
+
+```python
+tg.domain.export_boundary(saved_domain, "white-matter-boundary.vtu")
+```
+
+The VTU file is a visualization export of the boundary only; use the HDF5 file to reload the complete tracking domain.
+
 `tg.tractogram`, TOD, and connectome operations that generate boundary starts use this same configured density.
 Changing the density changes the starting distribution and therefore the resulting tracking summaries.
 Connectome output retains its existing barycentric vertex-weight deposition and is not multiplied by the density a second time.

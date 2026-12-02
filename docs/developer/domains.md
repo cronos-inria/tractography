@@ -42,3 +42,12 @@ Faces shared by two included tetrahedra are omitted, while a face next to an exc
 When input cell labels are supplied, original exterior faces receive label `0`.
 Each retained face is oriented away from its included tetrahedron, which points exterior normals outward and cavity normals into the cavity.
 The resulting boundary is used for surface sampling and tracking endpoint intersections.
+
+## Domain persistence
+
+`tg.domain.save` and `tg.domain.load` persist the resolved state of built-in image and tetrahedral domains in a versioned HDF5 schema.
+The image representation stores its binary locator mask and world-to-voxel transform, while the tetrahedral representation stores selected vertices, compact connectivity, labels, and source-cell indices.
+Both store boundary vertices and face order, optional face labels, and mutable vertex density.
+BVHs, OpenCL buffers, cumulative sampling masses, and other derived caches are rebuilt when loading.
+The file does not preserve constructor provenance or omitted source segmentation and cells.
+`tg.domain.export_boundary` writes only a visualization-oriented VTU mesh and is not a substitute for the complete HDF5 domain file.
