@@ -34,7 +34,9 @@ class BaseDomain(ABC):
     append ``super().get_args(runtime)`` to include the boundary buffers.
     """
 
-    def __init__(self, boundary: Trimesh) -> None:
+    def __init__(
+        self, boundary: Trimesh, *, labels: np.ndarray | None = None
+    ) -> None:
         """Initialize the base domain.
 
         Boundary triangles must be non-degenerate and wound so their normals
@@ -42,11 +44,14 @@ class BaseDomain(ABC):
         """
         super().__init__()
         density = boundary.density if isinstance(boundary, BoundaryMesh) else None
+        if labels is None and isinstance(boundary, BoundaryMesh):
+            labels = boundary.labels
         visual = boundary.visual.copy() if boundary.visual is not None else None
         self.boundary = BoundaryMesh(
             vertices=boundary.vertices,
             faces=boundary.faces,
             density=density,
+            labels=labels,
             metadata=dict(boundary.metadata),
             visual=visual,
         )
@@ -94,7 +99,11 @@ class BaseDomain(ABC):
         return self.locate(points) >= 0
 
 
-def _voxel_boundary_mesh(mask: np.ndarray, affine: np.ndarray) -> Trimesh:
+def _voxel_boundary_mesh(
+    mask: np.ndarray,
+    affine: np.ndarray,
+    outside_labels: np.ndarray | None = None,
+) -> tuple[Trimesh, np.ndarray | None]:
     """Build the exact surface of the union of occupied voxel cells.
 
     Voxel centers have integer coordinates and each voxel occupies a unit
@@ -112,6 +121,12 @@ def _voxel_boundary_mesh(mask: np.ndarray, affine: np.ndarray) -> Trimesh:
 
     padded = np.pad(mask, 1, mode="constant", constant_values=False)
     quads: list[np.ndarray] = []
+    quad_labels: list[np.ndarray] = []
+    padded_labels = (
+        None
+        if outside_labels is None
+        else np.pad(outside_labels, 1, mode="constant", constant_values=0)
+    )
     for direction, corner_offsets in face_definitions:
         neighbor_slices = tuple(
             slice(1 + offset, 1 + offset + size)
@@ -122,6 +137,9 @@ def _voxel_boundary_mesh(mask: np.ndarray, affine: np.ndarray) -> Trimesh:
             continue
         offsets = np.asarray(corner_offsets, dtype=np.int64)
         quads.append(2 * exposed_voxels[:, np.newaxis, :] + offsets)
+        if padded_labels is not None:
+            neighbor_labels = padded_labels[neighbor_slices]
+            quad_labels.append(neighbor_labels[tuple(exposed_voxels.T)])
 
     doubled_corners = np.concatenate(quads, axis=0).reshape(-1, 3)
     unique_corners, inverse_indices = np.unique(
@@ -131,6 +149,10 @@ def _voxel_boundary_mesh(mask: np.ndarray, affine: np.ndarray) -> Trimesh:
     triangles = np.concatenate(
         (quad_faces[:, (0, 1, 2)], quad_faces[:, (0, 2, 3)]), axis=0
     )
+    face_labels = None
+    if padded_labels is not None:
+        labels_per_quad = np.concatenate(quad_labels)
+        face_labels = np.concatenate((labels_per_quad, labels_per_quad))
     voxel_vertices = unique_corners.astype(np.float64) * 0.5
     world_vertices = apply_affine(affine, voxel_vertices)
 
@@ -139,25 +161,48 @@ def _voxel_boundary_mesh(mask: np.ndarray, affine: np.ndarray) -> Trimesh:
     if np.linalg.det(affine[:3, :3]) < 0:
         triangles = triangles[:, [0, 2, 1]]
 
-    return Trimesh(vertices=world_vertices, faces=triangles, process=False)
+    return Trimesh(vertices=world_vertices, faces=triangles, process=False), face_labels
+
+
+def _normalize_labels(values: Any, name: str) -> np.ndarray:
+    """Return a non-empty, contiguous int64 label vector."""
+    labels = np.asarray(values)
+    if labels.ndim == 0:
+        labels = labels.reshape(1)
+    if labels.ndim != 1 or labels.size == 0:
+        raise ValueError(f"{name} must be a non-empty one-dimensional label sequence.")
+    if labels.dtype.kind not in "iu":
+        raise TypeError(f"{name} must contain integer labels.")
+    if labels.dtype.kind == "u" and np.any(labels > np.iinfo(np.int64).max):
+        raise ValueError(f"{name} labels must fit in signed 64-bit integers.")
+    return np.ascontiguousarray(labels, dtype=np.int64)
 
 
 class Image(BaseDomain):
-    """Tracking domain defined by the nonzero voxels of a 3D image.
+    """Tracking domain defined by nonzero voxels or selected image labels.
 
     Each voxel occupies the half-open cell ``[i - 0.5, i + 0.5)`` on each
     index axis. The boundary mesh is the exposed-face surface of the union of
-    those cells. ``locate()`` remains the authoritative locator.
+    those cells. Without a label selection, all nonzero voxels form one binary
+    domain and the boundary has no region labels. ``locate()`` remains the
+    authoritative locator.
     """
 
-    def __init__(self, image_data: SpatialImage):
+    def __init__(
+        self,
+        image_data: SpatialImage,
+        include_labels: int | np.ndarray | tuple[int, ...] | list[int] | None = None,
+    ):
         """Initialize the domain from a 3D spatial image.
 
-        The image is converted to a binary mask. Its inverse affine is retained
-        to map world-space points to voxel coordinates.
+        By default, every nonzero voxel is included as in a binary mask. When
+        ``include_labels`` is supplied, voxels with matching integer values
+        are included and exposed boundary faces are labeled with the value on
+        the excluded side.
 
         Args:
             image_data: 3D image defining the domain.
+            include_labels: Optional integer label or labels to include.
 
         Raises:
             ValueError: If the image is not 3D.
@@ -166,11 +211,30 @@ class Image(BaseDomain):
         if image_data.ndim != 3:
             raise ValueError("Only 3D images are supported for image domains.")
 
-        # Avoid get_fdata()'s cached float64 copy when reading the image mask.
-        self.values = np.ascontiguousarray(
-            np.asanyarray(image_data.dataobj, dtype=np.float32) != 0,
-            dtype=clt.int
-        )
+        image_values = np.asanyarray(image_data.dataobj)
+        selected_labels = None
+        boundary_source_labels = None
+        if include_labels is None:
+            mask = image_values != 0
+        else:
+            selected_labels = _normalize_labels(include_labels, "include_labels")
+            if image_values.dtype.kind not in "iuf" or not np.all(
+                np.isfinite(image_values)
+            ):
+                raise ValueError("Label-based image domains require finite integer values.")
+            if image_values.dtype.kind == "f" and np.any(
+                image_values != np.floor(image_values)
+            ):
+                raise ValueError("Label-based image domains require integer values.")
+            if image_values.dtype.kind == "u" and np.any(
+                image_values > np.iinfo(np.int64).max
+            ):
+                raise ValueError("Image labels must fit in signed 64-bit integers.")
+            boundary_source_labels = np.asarray(image_values, dtype=np.int64)
+            mask = np.isin(boundary_source_labels, selected_labels)
+            if not np.any(mask):
+                raise ValueError("include_labels selects no image voxels.")
+        self.values = np.ascontiguousarray(mask, dtype=clt.int)
         self.dims = np.ascontiguousarray((*image_data.shape, 0), dtype=clt.uint)
         affine = image_data.affine
         self.inverse_affine = np.ascontiguousarray(
@@ -179,15 +243,17 @@ class Image(BaseDomain):
         )
         if not np.any(self.values):
             raise ValueError("Image domain must contain at least one nonzero voxel.")
-        boundary = _voxel_boundary_mesh(
-            self.values.astype(bool), affine if affine is not None else np.eye(4)
+        boundary, face_labels = _voxel_boundary_mesh(
+            self.values.astype(bool),
+            affine if affine is not None else np.eye(4),
+            boundary_source_labels,
         )
         
         # Do not call fix_normals here. The voxel-face construction already
         # determines the correct orientation relative to occupied voxels.
         # Generic multibody repair can incorrectly reverse cavity surfaces.
   
-        super().__init__(boundary)
+        super().__init__(boundary, labels=face_labels)
 
     def get_source(self) -> str:
         """Return OpenCL source for image location and boundary sampling."""
@@ -303,12 +369,23 @@ class Tetrahedral(BaseDomain):
 
     tolerance = 1e-4
 
-    def __init__(self, vertices: np.ndarray, tetrahedra: np.ndarray) -> None:
+    def __init__(
+        self,
+        vertices: np.ndarray,
+        tetrahedra: np.ndarray,
+        *,
+        labels: np.ndarray | None = None,
+        include_labels: int | np.ndarray | tuple[int, ...] | list[int] | None = None,
+    ) -> None:
         """Create a domain from world-space vertices and tetrahedron indices.
 
         Args:
             vertices: Finite numeric array with shape ``(n_vertices, 3)``.
             tetrahedra: Integer array with shape ``(n_tetrahedra, 4)``.
+            labels: Optional integer label for each tetrahedron.
+            include_labels: Optional labels selecting tetrahedra for the
+                domain. Exposed faces adjacent to excluded cells are labeled
+                with the excluded cell's label.
 
         Raises:
             TypeError: If either input is not a NumPy array or has an invalid
@@ -342,13 +419,40 @@ class Tetrahedral(BaseDomain):
             raise ValueError("vertices must contain only finite coordinates.")
         if tetrahedra.dtype.kind == "u" and np.any(tetrahedra > np.iinfo(np.int64).max):
             raise ValueError("tetrahedra contains an index outside the supported range.")
-        cells = np.asarray(tetrahedra, dtype=np.int64)
-        if np.any(cells < 0) or np.any(cells >= len(world_vertices)):
+        source_cells = np.asarray(tetrahedra, dtype=np.int64)
+        if np.any(source_cells < 0) or np.any(source_cells >= len(world_vertices)):
             raise ValueError("tetrahedra contains an out-of-range vertex index.")
-        if np.any(np.sort(cells, axis=1)[:, 1:] == np.sort(cells, axis=1)[:, :-1]):
+        if np.any(
+            np.sort(source_cells, axis=1)[:, 1:]
+            == np.sort(source_cells, axis=1)[:, :-1]
+        ):
             raise ValueError("Each tetrahedron must contain four distinct indices.")
-        if len(np.unique(np.sort(cells, axis=1), axis=0)) != len(cells):
+        if len(np.unique(np.sort(source_cells, axis=1), axis=0)) != len(source_cells):
             raise ValueError("Duplicate tetrahedra are not allowed.")
+
+        source_labels = None
+        if labels is not None:
+            source_labels = _normalize_labels(labels, "labels")
+            if source_labels.shape != (len(source_cells),):
+                raise ValueError("labels must have one value per tetrahedron.")
+        if include_labels is None:
+            selected_source_cells = np.arange(len(source_cells), dtype=np.int64)
+        else:
+            if source_labels is None:
+                raise ValueError("labels are required when include_labels is provided.")
+            if np.any(source_labels == 0):
+                raise ValueError(
+                    "label 0 is reserved for the original mesh exterior."
+                )
+            selected_labels = _normalize_labels(include_labels, "include_labels")
+            selected_source_cells = np.flatnonzero(
+                np.isin(source_labels, selected_labels)
+            )
+            if len(selected_source_cells) == 0:
+                raise ValueError("include_labels selects no tetrahedra.")
+        cells = source_cells[selected_source_cells]
+        selected_source_mask = np.zeros(len(source_cells), dtype=np.bool_)
+        selected_source_mask[selected_source_cells] = True
 
         cell_vertices = world_vertices[cells]
         edges = cell_vertices[:, 1:] - cell_vertices[:, :1]
@@ -362,36 +466,55 @@ class Tetrahedral(BaseDomain):
             raise ValueError("Every tetrahedron must be non-degenerate.")
 
         face_owners: dict[
-            tuple[int, int, int], tuple[int, int, tuple[int, int, int]]
+            tuple[int, int, int], list[tuple[int, int, tuple[int, int, int]]]
         ] = {}
-        self.tetrahedron_neighbors = np.full((len(cells), 4), -1, dtype=np.int32)
-        for cell_id, cell in enumerate(cells):
+        for cell_id, cell in enumerate(source_cells):
             for omitted in range(4):
                 face_indices = np.delete(cell, omitted)
                 face = (int(face_indices[0]), int(face_indices[1]), int(face_indices[2]))
                 sorted_face = sorted(face)
                 key = (sorted_face[0], sorted_face[1], sorted_face[2])
-                owner = face_owners.get(key)
-                if owner is None:
-                    face_owners[key] = (cell_id, omitted, face)
-                else:
-                    neighbor_id, neighbor_face, _ = owner
-                    if self.tetrahedron_neighbors[neighbor_id, neighbor_face] != -1:
-                        raise ValueError(
-                            "A tetrahedral face cannot belong to more than two cells."
-                        )
-                    self.tetrahedron_neighbors[cell_id, omitted] = neighbor_id
-                    self.tetrahedron_neighbors[neighbor_id, neighbor_face] = cell_id
+                owners = face_owners.setdefault(key, [])
+                owners.append((cell_id, omitted, face))
+                if len(owners) > 2:
+                    raise ValueError(
+                        "A tetrahedral face cannot belong to more than two cells."
+                    )
 
         boundary_faces: list[tuple[int, int, int]] = []
-        for cell_id, omitted, face in face_owners.values():
-            if self.tetrahedron_neighbors[cell_id, omitted] != -1:
+        boundary_labels: list[int] = []
+        self.tetrahedron_neighbors = np.full((len(cells), 4), -1, dtype=np.int32)
+        source_to_selected = np.full(len(source_cells), -1, dtype=np.int32)
+        source_to_selected[selected_source_cells] = np.arange(
+            len(selected_source_cells), dtype=np.int32
+        )
+        for owners in face_owners.values():
+            selected_owners = [owner for owner in owners if selected_source_mask[owner[0]]]
+            if len(selected_owners) == 0:
                 continue
+            if len(selected_owners) == 2:
+                first, second = selected_owners
+                self.tetrahedron_neighbors[source_to_selected[first[0]], first[1]] = (
+                    source_to_selected[second[0]]
+                )
+                self.tetrahedron_neighbors[source_to_selected[second[0]], second[1]] = (
+                    source_to_selected[first[0]]
+                )
+                continue
+
+            cell_id, _, face = selected_owners[0]
+            excluded_owners = [owner for owner in owners if not selected_source_mask[owner[0]]]
+            if source_labels is not None:
+                boundary_labels.append(
+                    int(source_labels[excluded_owners[0][0]])
+                    if excluded_owners
+                    else 0
+                )
             face_array = np.asarray(face, dtype=np.int64)
             triangle = world_vertices[face_array]
             normal = np.cross(triangle[1] - triangle[0], triangle[2] - triangle[0])
             face_center = np.mean(triangle, axis=0)
-            cell_center = np.mean(cell_vertices[cell_id], axis=0)
+            cell_center = np.mean(world_vertices[source_cells[cell_id]], axis=0)
             if np.dot(normal, face_center - cell_center) < 0:
                 face_array[[1, 2]] = face_array[[2, 1]]
             boundary_faces.append(
@@ -402,6 +525,12 @@ class Tetrahedral(BaseDomain):
 
         self.vertices = np.ascontiguousarray(world_vertices)
         self.tetrahedra = np.ascontiguousarray(cells, dtype=np.int32)
+        self.source_cell_indices = np.ascontiguousarray(selected_source_cells)
+        self.labels = (
+            None
+            if source_labels is None
+            else np.ascontiguousarray(source_labels[selected_source_cells])
+        )
         self.n_tetrahedra = len(cells)
         self._barycentric_coefficients = np.empty((len(cells), 4, 4), dtype=np.float64)
         for cell_id, points in enumerate(cell_vertices):
@@ -426,7 +555,14 @@ class Tetrahedral(BaseDomain):
             faces=np.asarray(boundary_faces, dtype=np.int64),
             process=False,
         )
-        super().__init__(boundary)
+        super().__init__(
+            boundary,
+            labels=(
+                None
+                if source_labels is None
+                else np.asarray(boundary_labels, dtype=np.int64)
+            ),
+        )
 
     def get_source(self) -> str:
         """Return OpenCL source for tetrahedron location and boundary sampling."""

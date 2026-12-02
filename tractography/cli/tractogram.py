@@ -28,8 +28,8 @@ _HELP = "perform diffusion MRI tractography"
 
 class _TrackingComponents(NamedTuple):
     algorithm: tg.BaseAlgorithm
-    domain: tg.domain_module.BaseDomain
-    field: tg.field_module.BaseField
+    domain: tg.domain.BaseDomain
+    field: tg.field.BaseField
 
 
 def _tracking_components(
@@ -46,7 +46,7 @@ def _tracking_components(
             f"{tracking_algorithm.local_model.n_parameters} != {fod.shape[-1]}"
         )
 
-    if isinstance(domain_image, tg.domain_module.BaseDomain):
+    if isinstance(domain_image, tg.domain.BaseDomain):
         tracking_domain = domain_image
     elif domain_image is None:
 
@@ -54,12 +54,12 @@ def _tracking_components(
         fod_values = np.asanyarray(fod.dataobj)
         mask = np.any(fod_values != 0, axis=-1).astype(np.uint8)
         domain_image = Nifti1Image(mask, fod.affine)
-        tracking_domain = tg.domain_module.Image(domain_image)
+        tracking_domain = tg.domain.Image(domain_image)
     else:
-        tracking_domain = tg.domain_module.Image(domain_image)
+        tracking_domain = tg.domain.Image(domain_image)
 
     return _TrackingComponents(
-        tracking_algorithm, tracking_domain, tg.field_module.Image(fod)
+        tracking_algorithm, tracking_domain, tg.field.Image(fod)
     )
 
 
@@ -99,11 +99,11 @@ def main(
         components = _tracking_components(field, tracking_algorithm, domain)
         if seeds_path is None:
             seeds = (
-                tg.domain_module.boundary.seed(
+                tg.domain.boundary.seed(
                     components.domain.boundary, n_seeds
                 )
                 if rng is None
-                else tg.domain_module.boundary.seed(
+                else tg.domain.boundary.seed(
                     components.domain.boundary, n_seeds, rng=rng
                 )
             )

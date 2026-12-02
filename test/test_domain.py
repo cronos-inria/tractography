@@ -185,7 +185,36 @@ def test_image_domain_boundary_omits_faces_between_occupied_voxels():
     assert domain.boundary.n_boundary_triangles == 20
     assert domain.boundary.area == pytest.approx(10.0)
 
+def test_image_domain_can_select_labels_and_labels_boundary_from_other_side():
+    image = np.array([[[1]], [[2]]], dtype=np.int16)
+    domain = tg.domain.Image(
+        Nifti1Image(image, np.eye(4)), include_labels=[1]
+    )
 
+    np.testing.assert_array_equal(domain.values[:, 0, 0], [1, 0])
+    np.testing.assert_array_equal(domain.locate([[0, 0, 0], [1, 0, 0]]), [0, -1])
+    face_centers = domain.boundary.triangles_center
+    interface = np.isclose(face_centers[:, 0], 0.5)
+    assert np.count_nonzero(interface) == 2
+    np.testing.assert_array_equal(domain.boundary.labels[interface], [2, 2])
+    np.testing.assert_array_equal(domain.boundary.labels[~interface], 0)
+    returned_labels = domain.boundary.labels
+    returned_labels[interface] = 99
+    np.testing.assert_array_equal(domain.boundary.labels[interface], [2, 2])
+
+    with pytest.raises(ValueError, match="selects no image voxels"):
+        tg.domain.Image(Nifti1Image(image, np.eye(4)), include_labels=[99])
+
+    fractional = Nifti1Image(np.array([[[1.5]]]), np.eye(4))
+    with pytest.raises(ValueError, match="require integer values"):
+        tg.domain.Image(fractional, include_labels=[1])
+
+def test_image_domain_without_include_labels_remains_binary_and_unlabelled():
+    image = np.array([[[3]], [[9]]], dtype=np.int16)
+    domain = tg.domain.Image(Nifti1Image(image, np.eye(4)))
+
+    np.testing.assert_array_equal(domain.values[:, 0, 0], [1, 1])
+    assert domain.boundary.labels is None
 def test_image_domain_contains_uses_half_open_voxel_cells():
     domain = tg.domain.Image(
         Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
@@ -259,25 +288,44 @@ def test_boundary_density_setter_validates_values(values, error, message):
 
 def test_boundary_density_roi_helper_exposes_compatible_namespace():
     """ROI construction returns coefficients in the boundary vertex order."""
-    import tractography.domain as domain_module
+    import tractography.domain as domain
 
-    domain = tg.domain.Image(
+    image_domain = tg.domain.Image(
         Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
     )
-    assert tg.domain is domain_module
+    assert tg.domain is domain
     helper = tg.domain.boundary.density.from_roi
     weights = helper(
-        domain.boundary,
+        image_domain.boundary,
         roi=np.array([[-0.5, -0.5, -0.5], [0.0, 0.5, 0.5]]),
         falloff=1.0,
     )
 
-    expected = np.where(domain.boundary.vertices[:, 0] <= 0.0, 1.0, 0.5)
+    expected = np.where(image_domain.boundary.vertices[:, 0] <= 0.0, 1.0, 0.5)
     np.testing.assert_array_equal(weights, expected.astype(np.float32))
     np.testing.assert_array_equal(
-        helper(domain.boundary, roi=np.array([[-0.5] * 3, [0.0, 0.5, 0.5]])),
-        (domain.boundary.vertices[:, 0] <= 0.0).astype(np.float32),
+        helper(
+            image_domain.boundary,
+            roi=np.array([[-0.5] * 3, [0.0, 0.5, 0.5]]),
+        ),
+        (image_domain.boundary.vertices[:, 0] <= 0.0).astype(np.float32),
     )
+
+    def test_boundary_density_from_labels_weights_incident_vertices():
+        image = np.array([[[1]], [[2]]], dtype=np.int16)
+        domain = tg.domain.Image(
+            Nifti1Image(image, np.eye(4)), include_labels=[1]
+        )
+        helper = tg.domain.boundary.density.from_labels
+
+        weights = helper(domain.boundary, labels=2)
+        expected = np.isclose(domain.boundary.vertices[:, 0], 0.5).astype(np.float32)
+        np.testing.assert_array_equal(weights, expected)
+        domain.boundary.density = weights
+        assert np.any(domain.boundary.boundary_cumulative_mass > 0)
+
+        with pytest.raises(ValueError, match="No boundary faces match"):
+            helper(domain.boundary, labels=99)
 
 
 def test_fixed_point_boundary_cdf_retains_tiny_mass_and_skips_zero_intervals():
@@ -395,9 +443,13 @@ def test_boundary_seed_validates_count_and_handles_zero(monkeypatch):
 def test_domain_package_exports_and_removes_domain_level_seed():
     """The package preserves domain types without exporting the old seeder."""
     import importlib
-    import tractography.domain as domain_module
+    import tractography.algorithm as algorithm
+    import tractography.domain as domain
+    import tractography.field as field
 
-    assert tg.domain is domain_module
+    assert tg.algorithm is algorithm
+    assert tg.domain is domain
+    assert tg.field is field
     assert tg.domain.boundary is importlib.import_module(
         "tractography.domain.boundary"
     )

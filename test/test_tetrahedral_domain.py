@@ -119,6 +119,50 @@ def test_tetrahedral_domain_records_face_neighbors():
     )
 
 
+def test_tetrahedral_domain_selects_labels_and_labels_new_boundary_faces():
+    vertices = np.array(
+        [
+            [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1],
+        ],
+        dtype=float,
+    )
+    cells = np.array([[0, 1, 2, 3], [0, 2, 1, 4]], dtype=np.int32)
+    domain = tg.domain.Tetrahedral(
+        vertices, cells, labels=np.array([1, 2]), include_labels=[1]
+    )
+
+    assert domain.n_tetrahedra == 1
+    assert len(domain.boundary.faces) == 4
+    interface = np.isclose(domain.boundary.triangles_center[:, 2], 0.0)
+    assert np.count_nonzero(interface) == 1
+    np.testing.assert_array_equal(domain.boundary.labels[interface], [2])
+    np.testing.assert_array_equal(domain.boundary.labels[~interface], 0)
+    assert np.all(
+        np.einsum(
+            "ij,ij->i",
+            domain.boundary.face_normals,
+            domain.boundary.triangles_center - vertices[cells[0]].mean(axis=0),
+        ) > 0
+    )
+
+    points = np.array([[0.1, 0.1, 0.1], [0.1, 0.1, -0.1]])
+    np.testing.assert_array_equal(domain.locate(points), [0, -1])
+    np.testing.assert_array_equal(tg.domain.locate(domain, points), [0, -1])
+
+
+def test_tetrahedral_domain_validates_label_selection():
+    vertices, cells = _single_tetrahedron()
+
+    with pytest.raises(ValueError, match="labels are required"):
+        tg.domain.Tetrahedral(vertices, cells, include_labels=[1])
+    with pytest.raises(ValueError, match="one value per tetrahedron"):
+        tg.domain.Tetrahedral(vertices, cells, labels=np.array([1, 2]))
+    with pytest.raises(ValueError, match="selects no tetrahedra"):
+        tg.domain.Tetrahedral(vertices, cells, labels=np.array([1]), include_labels=[2])
+    with pytest.raises(ValueError, match="label 0 is reserved"):
+        tg.domain.Tetrahedral(vertices, cells, labels=np.array([0]), include_labels=[0])
+
+
 def test_tetrahedral_domain_orients_hollow_grid_boundary_into_cavity():
     vertices, cells = _grid_shell()
     domain = tg.domain.Tetrahedral(vertices, cells)
