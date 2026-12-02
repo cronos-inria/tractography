@@ -1,9 +1,90 @@
+from importlib.resources import files
+
 import numpy as np
 import pyopencl as cl
 import pytest
 
 import tractography as tg
 from tractography.opencl import BufferAccess, OpenCLRuntime
+
+
+def _build_test_program(runtime, kernel_path, test_kernels):
+    source = (
+        files("tractography")
+        .joinpath("resources", "kernels", kernel_path)
+        .read_text(encoding="utf-8")
+    )
+    return runtime.build_program(f"{source}\n{test_kernels}")
+
+
+_CORE_TEST_KERNELS = """
+__kernel void randus(__global float* values, uint n_values) {
+    uint2 state = {10, 4000};
+    for (size_t i = 0; i < n_values; i++) {
+        values[i] = randu(&state);
+    }
+}
+
+__kernel void randis(__global uint* values, uint n_values, uint max) {
+    uint2 state = {10, 4000};
+    for (size_t i = 0; i < n_values; i++) {
+        values[i] = randi(&state, max);
+    }
+}
+"""
+
+_SPHARM_TEST_KERNELS = """
+__kernel void test_ishtmtx(
+    global const float* azimuth,
+    global const float* colatitude,
+    uint n_values,
+    global float values[100][45])
+{
+    float ylm[45];
+    float ylm_dp[45];
+    float ylm_dt[45];
+    for (size_t i = 0; i < n_values; i++) {
+        evaluate_sh(azimuth[i], colatitude[i], ylm, ylm_dp, ylm_dt);
+        for (size_t j = 0; j < 45; j++) {
+            values[i][j] = ylm[j];
+        }
+    }
+}
+
+__kernel void test_ishtmtx_dp(
+    global const float* azimuth,
+    global const float* colatitude,
+    uint n_values,
+    global float values[100][45])
+{
+    float ylm[45];
+    float ylm_dp[45];
+    float ylm_dt[45];
+    for (size_t i = 0; i < n_values; i++) {
+        evaluate_sh(azimuth[i], colatitude[i], ylm, ylm_dp, ylm_dt);
+        for (size_t j = 0; j < 45; j++) {
+            values[i][j] = ylm_dp[j];
+        }
+    }
+}
+
+__kernel void test_ishtmtx_dt(
+    global const float* azimuth,
+    global const float* colatitude,
+    uint n_values,
+    global float values[100][45])
+{
+    float ylm[45];
+    float ylm_dp[45];
+    float ylm_dt[45];
+    for (size_t i = 0; i < n_values; i++) {
+        evaluate_sh(azimuth[i], colatitude[i], ylm, ylm_dp, ylm_dt);
+        for (size_t j = 0; j < 45; j++) {
+            values[i][j] = ylm_dt[j];
+        }
+    }
+}
+"""
 
 
 class TestCore:
@@ -18,7 +99,9 @@ class TestCore:
         """Test OpenCL generation of uniform floats"""
 
         # Compile the OpenCL program that implements Boltzmann tractography.
-        program = self.runtime.build_kernel_program("utils/core.cl")
+        program = _build_test_program(
+            self.runtime, "utils/core.cl", _CORE_TEST_KERNELS
+        )
 
         n_values = 1000000
         values = np.zeros((n_values,), dtype=np.float32)
@@ -38,7 +121,9 @@ class TestCore:
         """Test OpenCL generation of uniform integers"""
 
         # Compile the OpenCL program that implements Boltzmann tractography.
-        program = self.runtime.build_kernel_program("utils/core.cl")
+        program = _build_test_program(
+            self.runtime, "utils/core.cl", _CORE_TEST_KERNELS
+        )
 
         n_values = 1000000
         values = np.zeros((n_values,), dtype=np.uint32)
@@ -98,7 +183,9 @@ class TestSpharm:
         )
 
         # Compile the OpenCL program that implements spherical harmonics.
-        program = self.runtime.build_kernel_program("utils/spharm.cl")
+        program = _build_test_program(
+            self.runtime, "utils/spharm.cl", _SPHARM_TEST_KERNELS
+        )
         ishtmtx_kernel = cl.Kernel(program, "test_ishtmtx")
 
         ishtmtx_kernel(
@@ -145,7 +232,9 @@ class TestSpharm:
         )
 
         # Compile the OpenCL program that implements Boltzmann tractography.
-        program = self.runtime.build_kernel_program("utils/spharm.cl")
+        program = _build_test_program(
+            self.runtime, "utils/spharm.cl", _SPHARM_TEST_KERNELS
+        )
 
         program.test_ishtmtx(
             self.runtime.queue,
@@ -178,7 +267,9 @@ class TestSpharm:
         )
 
         # Compile the OpenCL program that implements Boltzmann tractography.
-        program = self.runtime.build_kernel_program("utils/spharm.cl")
+        program = _build_test_program(
+            self.runtime, "utils/spharm.cl", _SPHARM_TEST_KERNELS
+        )
 
         program.test_ishtmtx_dt(
             self.runtime.queue,
@@ -211,7 +302,9 @@ class TestSpharm:
         )
 
         # Compile the OpenCL program that implements Boltzmann tractography.
-        program = self.runtime.build_kernel_program("utils/spharm.cl")
+        program = _build_test_program(
+            self.runtime, "utils/spharm.cl", _SPHARM_TEST_KERNELS
+        )
 
         program.test_ishtmtx_dp(
             self.runtime.queue,

@@ -1,1 +1,0 @@
-"""Tests for the removed configuration registry; algorithms are constructed directly."""

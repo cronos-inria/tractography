@@ -16,59 +16,6 @@ typedef struct {
     float dphi;
 } model_value_t;
 
-// NEAREST_VERTEX_LABEL
-// Finds the nearest vertex to a given point and returns its label.
-// Returns -1 if no vertex is within the distance bound.
-//
-// vertices: An array of vertices.
-// vertex_labels: An array of vertex labels.
-// n_vertices: The number of vertices.
-// point: The point to find the nearest vertex to.
-// distance_upper_bound: The maximum distance between the point and the nearest vertex.
-//
-// Returns: The label of the nearest vertex.
-//
-inline int nearest_vertex_label(
-        __global const float4 *vertices,
-        __global const int *vertex_labels,
-        uint n_vertices,
-        float4 point,
-        float distance_upper_bound)
-{
-    float min_dist = distance_upper_bound * distance_upper_bound;
-    int best_label = -1;
-    for (uint i = 0; i < n_vertices; i++) {
-        float4 diff = vertices[i] - point;
-        float dist2 = diff.x * diff.x + diff.y * diff.y + diff.z * diff.z;
-        if (dist2 < min_dist) {
-            min_dist = dist2;
-            best_label = vertex_labels[i];
-        }
-    }
-    return best_label;
-}
-
-// Returns the index of the nearest vertex to a point, or -1 if there are no
-// vertices. Ties are resolved in favor of the first vertex in the array.
-inline int nearest_vertex_index(
-        __global const float4 *vertices,
-        uint n_vertices,
-        float3 point)
-{
-    float min_dist = INFINITY;
-    int best_index = -1;
-    for (uint i = 0; i < n_vertices; i++) {
-        float3 diff = vertices[i].xyz - point;
-        float dist2 = dot(diff, diff);
-        if (dist2 < min_dist) {
-            min_dist = dist2;
-            best_index = (int)i;
-        }
-    }
-    return best_index;
-}
-
-
 // ATOMIC_ADD_GLOBAL_FLOAT
 // Adds two values and atomically store the result in the
 // first value. This is needed because OpenCL does
@@ -152,14 +99,6 @@ inline float2 cart2sph(float4 cart) {
     return (float2) (azimuth, colatitude);
 }
 
-inline float3 to_voxel(const float4 affine[4], float4 point) {
-	float3 voxel;
-    for (size_t i = 0; i < 3; i++) {
-        voxel[i] = dot(affine[i], point);
-    }
-	return voxel;
-}
-
 // Applies the affine transport to a point in homogeneous coordinates.
 inline float4 apply_affine(const float4 affine[4], float4 point) {
 	float4 new_point;
@@ -167,10 +106,6 @@ inline float4 apply_affine(const float4 affine[4], float4 point) {
         new_point[i] = dot(affine[i], point);
     }
 	return new_point;
-}
-
-inline bool in_image(float3 voxel, uint nx, uint ny, uint nz) {
-	return !(voxel.x <= -0.5f || voxel.x >= nx - 0.5f || voxel.y <= -0.5f || voxel.y >= ny - 0.5f || voxel.z <= -0.5f || voxel.z >= nz - 0.5f);
 }
 
 inline uint3 to_index(float3 voxel) {
@@ -213,28 +148,10 @@ inline float randu(uint2 *state) {
 	return (MWC64X(state) >> 8) * 0x1p-24f;
 }
 
-// Returns an array of floats in the range [0, 1). For testing
-// mostly.
-__kernel void randus(__global float* values, uint n_values) {
-	uint2 state = {10, 4000};
-	for (size_t i = 0; i < n_values; i++) {
-		values[i] = randu(&state);
-	}
-}
-
 // Returns an integer in the range [0, max - 1] with uniform distribution.
 //
 inline uint randi(uint2 *state, uint max) {
 	return (uint) (randu(state) * max);
-}
-
-// Returns an array of integer in the range [0, max - 1]. For testing
-// mostly.
-__kernel void randis(__global uint* values, uint n_values, uint max) {
-	uint2 state = {10, 4000};
-	for (size_t i = 0; i < n_values; i++) {
-		values[i] = randi(&state, max);
-	}
 }
 
 inline float randn(uint2 *state) {
