@@ -4,7 +4,7 @@ This page collects conventions that apply across the documented tracking workflo
 
 ## Coordinates and units
 
-The public tractogram workflow returns streamlines in RAS+ world coordinates measured in millimeters. Seed positions, directions, domains, and fields supplied to the lower-level tracking function must use compatible coordinates. See [Tracking](../user/tracking.md).
+The public tractogram workflow returns streamlines in RAS+ world coordinates measured in millimeters. Seed positions, directions, domains, and fields supplied to the lower-level tracking function must use compatible coordinates. See [Tractograms](../user/tractograms.md).
 
 Orientation vectors are Cartesian directions with three components. Tracking algorithms assume unit orientations when interpreting angular updates and step lengths.
 
@@ -19,4 +19,4 @@ See [Local Models](local-models.md), [Diffusion Tensor Imaging](diffusion-tensor
 
 ## Reproducibility
 
-Seed-generation and tracking APIs that accept `rng` support an integer seed, a `numpy.random.Generator`, or `None`. When stochastic algorithms are used, the RNG configured on the algorithm is distinct from the `rng` used to generate boundary seeds. Set both sources when a workflow needs reproducibility throughout. See [Tracking](../user/tracking.md).
+Seed-generation and tracking APIs that accept `rng` support an integer seed, a `numpy.random.Generator`, or `None`. When stochastic algorithms are used, the RNG configured on the algorithm is distinct from the `rng` used to generate boundary seeds. Set both sources when a workflow needs reproducibility throughout. See [Tractograms](../user/tractograms.md).
