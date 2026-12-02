@@ -1,6 +1,7 @@
 # Domains
 
 A domain defines where tractography is allowed to proceed and where it must stop.
+Note that it is completely independent of the [local model](local-models.md) and [field](fields.md) that is used to propagate streamlines.
 `tg.domain.Image` and `tg.domain.Tetrahedral` are the two built-in implementations, using the nonzero voxels of a 3D image or a tetrahedral mesh respectively.
 These classes are numerical representations of the mathematical concept of a domain presented in the [Concepts guide](../concepts/domain.md) (to come).
 See the [Developer Guide](../developer/domains.md) for the general domain interface shared by both.
