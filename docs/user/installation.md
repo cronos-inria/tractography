@@ -9,7 +9,7 @@ Installing from source also requires [Git](https://git-scm.com/downloads).
 
 Install a vendor OpenCL runtime/ICD that exposes your GPU.
 GPU drivers alone are not sufficient unless they include a working OpenCL runtime.
-The, clone the repository:
+First, clone the repository:
 
 ```bash
 git clone https://github.com/cronos-inria/tractography.git
