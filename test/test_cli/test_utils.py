@@ -69,7 +69,7 @@ def test_load_domain_reads_vtu_tetrahedral_mesh(tmp_path):
 
     domain = load_domain(path)
 
-    assert isinstance(domain, tg.domain_module.Tetrahedral)
+    assert isinstance(domain, tg.domain.Tetrahedral)
     assert domain.n_tetrahedra == 1
     np.testing.assert_array_equal(domain.vertices, vertices)
 
@@ -113,6 +113,6 @@ def test_load_domain_reads_mgz_image(tmp_path):
 
     domain = load_domain(path)
 
-    assert isinstance(domain, tg.domain_module.Image)
+    assert isinstance(domain, tg.domain.Image)
     np.testing.assert_array_equal(domain.values, data)
     np.testing.assert_allclose(np.linalg.inv(domain.inverse_affine), affine, atol=1e-5)

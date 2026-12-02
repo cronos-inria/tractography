@@ -56,16 +56,36 @@ class BoundaryMesh(Trimesh):
         faces: np.ndarray,
         *,
         density: np.ndarray | None = None,
+        labels: np.ndarray | None = None,
         **kwargs: Any,
     ) -> None:
         kwargs.setdefault("process", False)
         super().__init__(vertices=vertices, faces=faces, **kwargs)
         if len(self.faces) == 0:
             raise ValueError("The boundary mesh must contain at least one triangle.")
+        self._labels: np.ndarray | None = None
+        if labels is not None:
+            self.labels = labels
         self._density = np.ones(len(self.vertices), dtype=np.float32)
         self._rebuild_sampling_data(self._density)
         if density is not None:
             self.density = density
+
+    @property
+    def labels(self) -> np.ndarray | None:
+        """Return a defensive copy of labels aligned with boundary faces."""
+        return None if self._labels is None else self._labels.copy()
+
+    @labels.setter
+    def labels(self, values: np.ndarray) -> None:
+        raw = np.asarray(values)
+        if raw.ndim != 1 or raw.shape != (len(self.faces),):
+            raise ValueError("labels must have one value per boundary face.")
+        if raw.dtype.kind not in "iu":
+            raise TypeError("labels must contain integer values.")
+        if raw.dtype.kind == "u" and np.any(raw > np.iinfo(np.int64).max):
+            raise ValueError("labels must fit in signed 64-bit integers.")
+        self._labels = np.array(raw, dtype=np.int64, order="C", copy=True)
 
     @property
     def density(self) -> np.ndarray:

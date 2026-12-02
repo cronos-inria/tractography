@@ -9,7 +9,7 @@ import numpy as np
 
 import tractography as tg
 
-DomainInput: TypeAlias = Nifti1Image | tg.domain_module.BaseDomain
+DomainInput: TypeAlias = Nifti1Image | tg.domain.BaseDomain
 
 DEFAULT_N_SEEDS = 1_000_000
 DEFAULT_ALGORITHM = tg.algorithm.Algorithm.TRANSPORT
@@ -65,7 +65,7 @@ def load_domain(domain_path: Path | None) -> DomainInput | None:
             raise TypeError("MGZ domain must be a spatial image.")
         if domain_image.ndim != 3:
             raise ValueError("MGZ domain image must be three-dimensional.")
-        return tg.domain_module.Image(domain_image)
+        return tg.domain.Image(domain_image)
     if domain_path.suffix.lower() != ".vtu":
         domain = nib.loadsave.load(domain_path)
         if not isinstance(domain, Nifti1Image):
@@ -95,7 +95,7 @@ def load_domain(domain_path: Path | None) -> DomainInput | None:
     if tetrahedra is None or len(tetrahedra) == 0:
         raise ValueError("VTU domain does not contain any tetrahedra.")
 
-    return tg.domain_module.Tetrahedral(mesh.points[:, :3], tetrahedra)
+    return tg.domain.Tetrahedral(mesh.points[:, :3], tetrahedra)
 
 
 def make_tracking_algorithm(

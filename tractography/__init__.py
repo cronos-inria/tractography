@@ -1,9 +1,9 @@
-from . import algorithm as algorithm_module
-from . import data, domain as domain_module
-from . import field as field_module
+from . import algorithm, data, domain, field
 from .opencl import OpenCLRuntime
 from . import local, nifti, seeds, tracking, utils
-from .algorithm import BaseAlgorithm
+from .algorithm import BaseAlgorithm, Transport
+from .domain import BaseDomain, Image as ImageDomain, boundary
+from .field import BaseField, Image as ImageField
 
 from nibabel.affines import apply_affine
 from nibabel.nifti1 import Nifti1Image
@@ -23,9 +23,9 @@ def _validate_algorithm(tracking_algorithm: BaseAlgorithm) -> None:
 
 
 def connectome(
-    field: Nifti1Image | field_module.BaseField,
+    field: Nifti1Image | field.BaseField,
     n_seeds: int = 1000000,
-    domain: domain_module.BaseDomain | SpatialImage | None = None,
+    domain: domain.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
     segmentation: Nifti1Image | None = None,
     *,
@@ -99,7 +99,7 @@ def connectome(
     if isinstance(field, Nifti1Image):
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
-        tracking_field = field_module.Image(field)
+        tracking_field = ImageField(field)
 
         # Avoid get_fdata()'s cached float64 copy when deriving the mask.
         domain_image = Nifti1Image(
@@ -107,14 +107,14 @@ def connectome(
             field.affine,
         )
         local_model = local.from_shape(field.shape)
-    elif isinstance(field, field_module.BaseField):
+    elif isinstance(field, BaseField):
         tracking_field = field
         local_model = (
             local.from_shape((field.n_parameters,))
             if algorithm is None
             else None
         )
-        if isinstance(field, field_module.Image):
+        if isinstance(field, ImageField):
             domain_image = Nifti1Image(
                 np.any(field.values != 0, axis=-1).astype(np.uint8),
                 np.linalg.inv(field.inverse_affine),
@@ -126,7 +126,7 @@ def connectome(
 
     if algorithm is None:
         assert local_model is not None
-        tracking_algorithm = algorithm_module.Transport(local_model)
+        tracking_algorithm = Transport(local_model)
     else:
         _validate_algorithm(algorithm)
         tracking_algorithm = algorithm
@@ -138,11 +138,11 @@ def connectome(
         )
 
     if domain is not None and not isinstance(
-        domain, (SpatialImage, domain_module.BaseDomain)
+        domain, (SpatialImage, BaseDomain)
     ):
         raise TypeError("domain must be a BaseDomain, SpatialImage, or None.")
     if isinstance(domain, SpatialImage):
-        tracking_domain = domain_module.Image(domain)
+        tracking_domain = ImageDomain(domain)
     elif domain is not None:
         tracking_domain = domain
     elif domain_image is not None:
@@ -152,7 +152,7 @@ def connectome(
             if labels is None:
                 return csr_matrix((0, 0), dtype=np.float32), np.empty(0, dtype=np.intp)
             return np.zeros((len(labels), len(labels)), dtype=np.float32), labels
-        tracking_domain = domain_module.Image(domain_image)
+        tracking_domain = ImageDomain(domain_image)
     else:
         raise ValueError(
             "A domain is required when the field is not an image field."
@@ -207,9 +207,9 @@ def connectome(
 
 
 def tod(
-    field: Nifti1Image | field_module.BaseField,
+    field: Nifti1Image | field.BaseField,
     n_seeds: int = 1000000,
-    domain: domain_module.BaseDomain | SpatialImage | None = None,
+    domain: domain.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
     *,
     maximum_streamline_length: float = 300.0,
@@ -256,7 +256,7 @@ def tod(
     if isinstance(field, Nifti1Image):
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
-        tracking_field = field_module.Image(field)
+        tracking_field = ImageField(field)
 
         # Avoid get_fdata()'s cached float64 copy when deriving the mask.
         domain_image = Nifti1Image(
@@ -267,14 +267,14 @@ def tod(
         grid_shape = field.shape[:3]
         grid_affine = field.affine
         grid_header = field.header.copy()
-    elif isinstance(field, field_module.BaseField):
+    elif isinstance(field, BaseField):
         tracking_field = field
         local_model = (
             local.from_shape((field.n_parameters,))
             if algorithm is None
             else None
         )
-        if isinstance(field, field_module.Image):
+        if isinstance(field, ImageField):
             domain_image = Nifti1Image(
                 np.any(field.values != 0, axis=-1).astype(np.uint8),
                 np.linalg.inv(field.inverse_affine),
@@ -292,7 +292,7 @@ def tod(
 
     if algorithm is None:
         assert local_model is not None
-        tracking_algorithm = algorithm_module.Transport(local_model)
+        tracking_algorithm = Transport(local_model)
     else:
         _validate_algorithm(algorithm)
         tracking_algorithm = algorithm
@@ -304,7 +304,7 @@ def tod(
         )
 
     if domain is not None and not isinstance(
-        domain, (SpatialImage, domain_module.BaseDomain)
+        domain, (SpatialImage, BaseDomain)
     ):
         raise TypeError("domain must be a BaseDomain, SpatialImage, or None.")
     if isinstance(domain, SpatialImage):
@@ -319,7 +319,7 @@ def tod(
             )
     elif domain is not None:
         tracking_domain = domain
-        if grid_shape is None and isinstance(domain, domain_module.Image):
+        if grid_shape is None and isinstance(domain, ImageDomain):
             grid_shape = tuple(int(size) for size in domain.dims[:3])
             grid_affine = np.linalg.inv(domain.inverse_affine)
     elif domain_image is not None:
@@ -353,7 +353,7 @@ def tod(
                 grid_affine,
                 header=output_header,
             )
-        tracking_domain = domain_module.Image(domain)
+        tracking_domain = ImageDomain(domain)
     elif domain is None:
         raise ValueError("Could not infer a tracking domain from the field.")
 
@@ -370,9 +370,9 @@ def tod(
 
 
 def tractogram(
-    field: Nifti1Image | field_module.BaseField,
+    field: Nifti1Image | field.BaseField,
     seeds: npt.NDArray[np.float32] | int,
-    domain: domain_module.BaseDomain | SpatialImage | None = None,
+    domain: domain.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
     *,
     save_at: float = 1.0,
@@ -453,7 +453,7 @@ def tractogram(
     if isinstance(field, Nifti1Image):
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
-        tracking_field = field_module.Image(field)
+        tracking_field = ImageField(field)
 
         # Avoid get_fdata()'s cached float64 copy when deriving the mask.
         domain_image = Nifti1Image(
@@ -461,14 +461,14 @@ def tractogram(
             field.affine,
         )
         local_model = local.from_shape(field.shape)
-    elif isinstance(field, field_module.BaseField):
+    elif isinstance(field, BaseField):
         tracking_field = field
         local_model = (
             local.from_shape((field.n_parameters,))
             if algorithm is None
             else None
         )
-        if isinstance(field, field_module.Image):
+        if isinstance(field, ImageField):
             affine = np.linalg.inv(field.inverse_affine)
             domain_image = Nifti1Image(
                 np.any(field.values != 0, axis=-1).astype(np.uint8), affine
@@ -480,7 +480,7 @@ def tractogram(
 
     if algorithm is None:
         assert local_model is not None
-        tracking_algorithm = algorithm_module.Transport(local_model)
+        tracking_algorithm = Transport(local_model)
     else:
         _validate_algorithm(algorithm)
         tracking_algorithm = algorithm
@@ -508,18 +508,18 @@ def tractogram(
         raise TypeError("seeds must be a non-negative integer or an (n_seeds, 8) array.")
 
     if domain is not None and not isinstance(
-        domain, (SpatialImage, domain_module.BaseDomain)
+        domain, (SpatialImage, BaseDomain)
     ):
         raise TypeError("domain must be a BaseDomain, SpatialImage, or None.")
     if n_seeds == 0:
         return Tractogram([], affine_to_rasmm=np.eye(4))
 
     if isinstance(domain, SpatialImage):
-        tracking_domain = domain_module.Image(domain)
+        tracking_domain = ImageDomain(domain)
     elif domain is not None:
         tracking_domain = domain
     elif domain_image is not None:
-        tracking_domain = domain_module.Image(domain_image)
+        tracking_domain = ImageDomain(domain_image)
     else:
         raise ValueError(
             "A domain is required when the field is not an image field and "
@@ -529,7 +529,7 @@ def tractogram(
     if isinstance(seeds, (int, np.integer)):
         if runtime is None:
             runtime = OpenCLRuntime()
-        seeds = domain_module.boundary.seed(
+        seeds = boundary.seed(
             tracking_domain.boundary, n_seeds, rng=rng, runtime=runtime
         )
     if len(seeds) == 0:

@@ -83,7 +83,7 @@ class TestTOD:
             )
 
         assert result is result_image
-        assert isinstance(run_tod.call_args.args[1], tg.domain_module.Image)
+        assert isinstance(run_tod.call_args.args[1], tg.domain.Image)
         np.testing.assert_array_equal(run_tod.call_args.args[1].values, 1)
 
 
@@ -147,7 +147,7 @@ class TestTractography:
         ) as run_tracking:
             tg.tractogram(field, seeds, spatial_domain, algorithm)
 
-        assert isinstance(run_tracking.call_args.args[1], tg.domain_module.Image)
+        assert isinstance(run_tracking.call_args.args[1], tg.domain.Image)
         np.testing.assert_array_equal(run_tracking.call_args.args[1].values, 1)
 
     def test_public_tractogram_rejects_six_column_seed_arrays(self):
@@ -217,7 +217,7 @@ class TestConnectome:
         ) as run_connectome:
             tg.connectome(field, n_seeds=1, domain=spatial_domain, algorithm=algorithm)
 
-        assert isinstance(run_connectome.call_args.args[1], tg.domain_module.Image)
+        assert isinstance(run_connectome.call_args.args[1], tg.domain.Image)
 
     def test_segmentation_aggregation_preserves_directionality(self):
         fod = nib.Nifti1Image(np.ones((2, 1, 1, 6), dtype=np.float32), np.eye(4))

@@ -9,11 +9,14 @@ See the [Developer Guide](../developer/domains.md) for the general domain interf
 ## Image domains
 
 `tg.domain.Image` accepts a 3D NiBabel spatial image, such as a NIfTI or MGZ image.
-Every nonzero voxel is considered inside the domain, and the image affine is used to relate voxel coordinates to world coordinates.
+Without `include_labels`, every nonzero voxel is considered inside as a binary mask.
+With `include_labels`, only voxels carrying one of the selected integer labels are inside, and each boundary triangle is annotated with the neighboring voxel label on the excluded side.
+The image affine is used to relate voxel coordinates to world coordinates.
 Images with any number of dimensions other than three raise `ValueError`.
 
 A common source of such an image is a FreeSurfer anatomical segmentation.
-The example below builds a white-matter domain from `aparc+aseg.mgz` by selecting the left and right cerebral white-matter labels (2 and 41) along with the five corpus callosum labels (251–255):
+Pass the original segmentation and `include_labels` to build a domain from selected labels while preserving the other-side labels on its boundary triangles.
+The example selects the left and right cerebral white-matter labels (2 and 41) along with the five corpus callosum labels (251–255):
 
 ```python
 import nibabel as nib
@@ -21,14 +24,9 @@ import numpy as np
 import tractography as tg
 
 aseg = nib.load("aparc+aseg.mgz")
-aseg_data = np.asarray(aseg.dataobj)
-
 # Left/right cerebral white matter, plus the corpus callosum labels.
 wm_labels = (2, 41, 251, 252, 253, 254, 255)
-wm_mask = np.isin(aseg_data, wm_labels).astype(np.uint8)
-wm_image = nib.Nifti1Image(wm_mask, aseg.affine)
-
-domain = tg.domain.Image(wm_image)
+domain = tg.domain.Image(aseg, include_labels=wm_labels)
 ```
 
 ### Test points for membership
@@ -39,10 +37,10 @@ Points outside the image bounds or in a zero-valued voxel are outside the domain
 ```python
 # A voxel known to be inside the white-matter mask, and the image corner,
 # which is outside it.
-wm_voxel = np.argwhere(wm_mask)[0]
+wm_voxel = np.argwhere(np.isin(np.asanyarray(aseg.dataobj), wm_labels))[0]
 corner_voxel = (0, 0, 0)
 points = nib.affines.apply_affine(
-    wm_image.affine, np.array([wm_voxel, corner_voxel])
+    aseg.affine, np.array([wm_voxel, corner_voxel])
 )
 
 result = tg.domain.contains(domain, points)
@@ -57,6 +55,8 @@ It takes world-space points with shape `(n_points, 3)` and returns one Boolean r
 
 `tg.domain.Tetrahedral(vertices, tetrahedra)` defines a domain from a tetrahedral mesh instead of a voxel grid.
 `vertices` is a NumPy array of world-space coordinates with shape `(n_vertices, 3)`, and `tetrahedra` is an integer array of vertex indices with shape `(n_tetrahedra, 4)`.
+Optional `labels` contains one integer region label per tetrahedron, and `include_labels` selects which tetrahedra form the domain.
+Faces adjacent to excluded tetrahedra receive the excluded tetrahedron's label, while faces on the original mesh exterior receive label `0`.
 Vertex coordinates must be finite, and each tetrahedron must reference four distinct, in-range vertex indices that form a non-degenerate cell, with no cell repeated in the array.
 Supply a conforming mesh whose tetrahedra do not overlap except at shared faces, edges, or vertices.
 
@@ -122,10 +122,13 @@ Multiplying all coefficients by the same positive constant leaves the sampling d
 The ROI helper assigns weight one to vertices inside an axis-aligned world-space box and optionally applies a linear distance falloff outside it:
 
 ```python
+import nibabel as nib
 import numpy as np
 import tractography as tg
 
-domain = tg.domain.Image(wm_image)
+aseg = nib.load("aparc+aseg.mgz")
+wm_labels = (2, 41, 251, 252, 253, 254, 255)
+domain = tg.domain.Image(aseg, include_labels=wm_labels)
 domain.boundary.density = tg.domain.boundary.density.from_roi(
     domain.boundary,
     roi=np.array([[-20, -20, -20], [20, 20, 20]]),
@@ -135,9 +138,35 @@ seeds = tg.domain.boundary.seed(domain.boundary, n_seeds=1000, rng=42)
 ```
 
 The helper returns coefficients without mutating the boundary; direct assignment of a custom per-vertex array is also supported.
+For label-aware domains, `tg.domain.boundary.density.from_labels(boundary, labels)` returns weights for vertices belonging to faces adjacent to the requested labels.
+Shared vertices can give neighboring faces a nonzero interpolated density, so sampling may bleed slightly across label boundaries.
+The helper raises `ValueError` when no boundary faces match the requested labels.
+For example, after building a white-matter domain from a FreeSurfer segmentation, configure density on the boundary adjacent to the left and right cerebral cortex labels:
+
+```python
+domain.boundary.density = tg.domain.boundary.density.from_labels(
+    domain.boundary, labels=(3, 42)
+)
+seeds = tg.domain.boundary.seed(domain.boundary, n_seeds=1000, rng=42)
+```
+
 `tg.tractogram`, TOD, and connectome operations that generate boundary starts use this same configured density.
 Changing the density changes the starting distribution and therefore the resulting tracking summaries.
 Connectome output retains its existing barycentric vertex-weight deposition and is not multiplied by the density a second time.
+
+### Export a boundary and its density
+
+The following example writes a VTU mesh containing the boundary geometry and sampling density as point data.
+It uses the iflow white-matter segmentation and assigns a linear density ramp along the superior-inferior world-space axis.
+
+```python
+--8<-- "examples/iflow_boundary_density.py"
+```
+
+Run the example with `python examples/iflow_boundary_density.py --output-directory output`.
+It downloads and caches iflow if needed, then writes `iflow-wm-boundary-density.vtu` to the selected directory.
+Use the VTU file in software that supports point-data scalars when you need to inspect or visualize the density values.
+The opt-in integration test `pixi run -e cpu test-examples` writes the file under `test-integration/`.
 
 ```python
 # Generate 1,000 boundary seeds. The optional RNG input makes the sampling
@@ -150,3 +179,17 @@ print(seeds[0, 4:7])
 
 Pass the returned array directly to `tg.tractogram` or `tg.tracking.tractogram`.
 A domain with an empty boundary is rejected because it has no surface to sample.
+
+### Seed next to the postcentral gyrus in a tetrahedral domain
+
+The iflow dataset includes a tetrahedral `aparc+aseg.vtu` mesh with one FreeSurfer `aparc+aseg` label per tetrahedron.
+The example below keeps left and right cerebral white matter (labels 2 and 41) as the tracking domain and assigns seeding density to its boundary next to the left and right postcentral gyrus parcels (labels 1022 and 2022).
+The postcentral labels identify Desikan–Killiany cortical parcels.
+
+```python
+--8<-- "examples/iflow_postcentral_seeding.py"
+```
+
+Run the example with `python examples/iflow_postcentral_seeding.py --output-directory output`.
+It generates inward-oriented boundary seeds and writes a VTU boundary with density and face labels, plus a six-column text seed file.
+The opt-in integration test runs the example with 64 seeds and writes its outputs under `test-integration/`.
