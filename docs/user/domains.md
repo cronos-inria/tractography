@@ -105,6 +105,36 @@ tetrahedra = mesh.cells_dict["tetra"]
 domain = tg.domain.Tetrahedral(mesh.points[:, :3], tetrahedra)
 ```
 
+## Create a domain from the command line
+
+`tractography domain` constructs a domain from a 3D NIfTI/MGZ image or a VTU tetrahedral mesh and saves the complete tracking domain as `.h5` or `.hdf5`.
+For example, select white-matter voxels from a labeled FreeSurfer segmentation and weight the boundary next to cortex labels for automatic seeding:
+
+```bash
+tractography domain aparc+aseg.mgz white-matter-domain.h5 \
+    --include-labels 2 41 251 252 253 254 255 \
+    --seed-boundary 3 42 \
+    --export-boundary white-matter-boundary.vtu
+```
+
+For a labeled VTU mesh, `--include-labels` selects tetrahedra by their cell labels and `--seed-boundary` weights boundary faces adjacent to the specified outside-side labels:
+
+```bash
+tractography domain aparc+aseg.vtu white-matter-domain.h5 \
+    --include-labels 2 41 \
+    --seed-boundary 1022 2022 \
+    --export-boundary white-matter-boundary.vtu
+```
+
+VTU label options use integer cell-data arrays aligned to tetrahedra.
+The command uses the only valid array automatically and requires `--cell-labels NAME` when multiple arrays are valid.
+`--cell-labels` is an explicit array selector and is available only for VTU inputs.
+`--include-labels` defines the tracking volume, whereas `--seed-boundary` changes only the boundary sampling density.
+If `--seed-boundary` is omitted, the boundary retains uniform density.
+Image boundary weighting requires `--include-labels` so the image domain can retain outside-side labels for its exposed faces.
+The HDF5 output stores the configured tracking domain and can be reused by existing tracking commands with `--domain white-matter-domain.h5`.
+The optional `.vtu` export contains the boundary visualization only and cannot replace the HDF5 domain.
+
 ## Generate seeds from the boundary
 
 Both `tg.domain.Image` and `tg.domain.Tetrahedral` expose a triangular boundary mesh: the exposed faces of nonzero image voxels, or the mesh faces belonging to only one tetrahedron.
