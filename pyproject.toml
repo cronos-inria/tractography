@@ -38,6 +38,7 @@ dependencies = [
     "siphash24~=1.7",
 	"trimesh>=4.7",
     "meshio>=5.3",
+    "h5py>=3.8",
     "platformdirs>=4.0",
     "trx-python>=0.6"
 ]
