@@ -23,9 +23,10 @@ nav:
       - Overview: user/index.md
       - Installation: user/installation.md
       - Getting Started: user/getting-started.md
-      - Tracking Workflow: user/tracking.md
+      - Tractograms: user/tractograms.md
       - Domains: user/domains.md
       - Fields: user/fields.md
+      - Local Models: user/local-models.md
     - Concepts:
       - Overview: concepts/index.md
       - Conventions: concepts/conventions.md
