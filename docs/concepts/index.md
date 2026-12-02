@@ -4,6 +4,7 @@ This section explains the models and orientation-update algorithms used by tract
 
 ## Models
 
+- [Domain](domain.md) — the mathematical concept underlying `tg.domain.Image` and `tg.domain.Tetrahedral`.
 - [Diffusion Tensor Imaging](diffusion-tensor-imaging.md) — tensor representation and directional evaluation.
 - [Real Symmetric Spherical Harmonics](local-spherical-harmonics.md) — FOD representation, basis evaluation, and positivity transform.
 - [Local Models](local-models.md) — how model coefficients are used during tracking.

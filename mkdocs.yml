@@ -24,11 +24,12 @@ nav:
       - Installation: user/installation.md
       - Getting Started: user/getting-started.md
       - Tracking Workflow: user/tracking.md
-      - Image Domains: user/image-domains.md
+      - Domains: user/domains.md
       - Image Fields: user/image-fields.md
     - Concepts:
       - Overview: concepts/index.md
       - Conventions: concepts/conventions.md
+      - Domain: concepts/domain.md
       - Local Models: concepts/local-models.md
       - Real Symmetric Spherical Harmonics: concepts/local-spherical-harmonics.md
       - Diffusion Tensor Imaging: concepts/diffusion-tensor-imaging.md
