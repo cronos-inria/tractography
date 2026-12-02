@@ -10,6 +10,6 @@ A field implementation provides `get_source()` and `get_args(runtime)` to make i
 The OpenCL source must define the `FIELD_ARGS` and `FIELD_BUILD` macros, the `Field` struct, and the `field_evaluate` function.
 The point-query interface takes world-space coordinates with shape `(n_points, 3)` and returns one row of field values per point.
 
-For a user-facing example, see [Image Fields](../user/image-fields.md).
+For a user-facing example, see [Fields](../user/fields.md).
 
 OpenCL evaluation creates a runtime when one is not supplied. Pass `runtime=` to `tg.field.evaluate` to reuse a `tg.opencl.OpenCLRuntime` across operations.
