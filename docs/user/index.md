@@ -4,14 +4,12 @@ This section covers practical workflows for running tractography with the Python
 
 Start with [Installation](installation.md), then try the [Getting Started quickstart](getting-started.md).
 
-## Python workflows
+## Python concepts
 
-- [Tractograms](tractograms.md) — generate and save tractograms with `tg.tractogram`.
 - [Domains](domains.md) — define the tracking region from an image or a tetrahedral mesh.
-- [Fields](fields.md) — evaluate model parameters from a 4D image.
 - [Local models](local-models.md) — construct the built-in coefficient models used during tracking.
-- [Domain interface](../developer/domains.md) and [Fields](../developer/fields.md) — shared interfaces and available implementations.
-- [Local models](../concepts/local-models.md) — supported coefficient layouts and model selection.
+- [Fields](fields.md) — evaluate model parameters from a 4D image.
+- [Tractograms](tractograms.md) — generate and save tractograms with `tg.tractogram`.
 
 ## Choosing an algorithm
 
