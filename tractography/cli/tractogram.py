@@ -154,12 +154,7 @@ def _write_trx_batches(
     batch_size: int,
 ) -> None:
     """Track and append seed batches directly to a memory-mapped TRX file."""
-    try:
-        from trx.trx_file_memmap import TrxFile, save as save_trx
-    except ImportError as exc:
-        raise ImportError(
-            "Writing .trx output requires the trx-python package."
-        ) from exc
+    from trx.trx_file_memmap import TrxFile, save as save_trx
 
     if not np.isfinite(save_at) or save_at <= 0:
         raise ValueError("save_at must be finite and positive.")

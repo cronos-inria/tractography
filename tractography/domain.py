@@ -5,7 +5,6 @@ from nibabel.affines import apply_affine
 from nibabel.spatialimages import SpatialImage
 import numpy as np
 import pyopencl.cltypes as clt
-import trimesh
 from trimesh import Trimesh
 
 from .acceleration import TetrahedronBVH, TriangleBVH

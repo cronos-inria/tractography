@@ -329,8 +329,6 @@ def tod(
                             );
                         }
                     }
-                    const size_t base =
-                        (((size_t)index.x * output_dims.y + index.y) * output_dims.z + index.z) * 45;
                     for (uint i = 0; i < 45; ++i) {
                         voxel_coefficients[i] = ylm[i];
                     }
