@@ -48,6 +48,17 @@ The examples save tractograms in `.tck` format; pass a `.trx` output path instea
 Pass `--algorithm deterministic` or `--algorithm probabilistic` to use those algorithms instead.
 Run `tractography tractogram --help` for the remaining options, such as `--save-at`, `--maximum-streamline-length`, and TRX batching with `--batch-size`.
 
+To save the configured voxel domain once as a reusable HDF5 file, run `tractography domain` and pass the result to later tracking commands with `--domain`:
+
+```bash
+tractography domain \
+    "$DATA_DIR/derivatives/sub-001/freesurfer/mri/wm.mgz" \
+    white-matter-domain.h5
+```
+
+The saved domain can replace the original MGZ path in the tractogram examples above.
+See the [domain guide](domains.md#create-a-domain-from-the-command-line) for label selection and optional boundary visualization export.
+
 ## Python interface
 
 `tg.data.download` downloads and caches the same dataset, and `tg.tractogram` is the main entry point for tracking.
