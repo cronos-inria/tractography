@@ -11,7 +11,6 @@ def test_public_package_namespace():
         "data",
         "domain",
         "field",
-        "kde",
         "local",
         "nifti",
         "opencl",
@@ -27,7 +26,6 @@ def test_public_package_namespace():
     assert expected_exports <= set(tg.__all__)
     assert all(hasattr(tg, name) for name in tg.__all__)
     assert isinstance(tg.__version__, str) and tg.__version__
-    assert tg.kde.__name__ == "tractography.kde"
     assert not hasattr(tg, "seeds_module")
 
 
