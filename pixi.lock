@@ -3390,8 +3390,8 @@ packages:
   timestamp: 1774492402955
 - pypi: ./
   name: tractography
-  version: 0.5.0
-  sha256: 9adc0df0347f5ea646419872bd01d7f3cf9160049bb0a411e01742847d1c203c
+  version: 0.5.1
+  sha256: 145c3be147f4dccd37777e0bd861604481aadae3831344eaeda27c2926b62056
   requires_dist:
   - numpy>=2.0
   - scikit-image>=0.25

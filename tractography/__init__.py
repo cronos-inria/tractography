@@ -1,6 +1,19 @@
-from . import algorithm, data, domain, field
+from importlib.metadata import PackageNotFoundError, version
+
+from . import (
+    algorithm,
+    data,
+    domain,
+    field,
+    kde,
+    local,
+    nifti,
+    opencl,
+    seeds,
+    tracking,
+    utils,
+)
 from .opencl import OpenCLRuntime
-from . import local, nifti, seeds, tracking, utils
 from .algorithm import BaseAlgorithm, Transport
 from .domain import BaseDomain, Image as ImageDomain, boundary
 from .field import BaseField, Image as ImageField
@@ -14,7 +27,38 @@ import numpy.typing as npt
 from scipy.sparse import csr_matrix
 from scipy.spatial import cKDTree
 
-seeds_module = seeds
+try:
+    __version__ = version("tractography")
+except PackageNotFoundError:
+    __version__ = "0+unknown"
+
+_seeds = seeds
+
+__all__ = [
+    "__version__",
+    "algorithm",
+    "data",
+    "domain",
+    "field",
+    "kde",
+    "local",
+    "nifti",
+    "opencl",
+    "seeds",
+    "tracking",
+    "utils",
+    "OpenCLRuntime",
+    "BaseAlgorithm",
+    "Transport",
+    "BaseDomain",
+    "ImageDomain",
+    "boundary",
+    "BaseField",
+    "ImageField",
+    "connectome",
+    "tod",
+    "tractogram",
+]
 
 
 def _validate_algorithm(tracking_algorithm: BaseAlgorithm) -> None:
@@ -513,7 +557,7 @@ def tractogram(
             )
         n_seeds = int(seeds)
     elif isinstance(seeds, np.ndarray):
-        seeds = seeds_module.validate_seed_array(seeds)
+        seeds = _seeds.validate_seed_array(seeds)
         n_seeds = len(seeds)
     else:
         raise TypeError("seeds must be a non-negative integer or an (n_seeds, 8) array.")
