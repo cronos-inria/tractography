@@ -141,7 +141,7 @@ class TestTractogram:
 
         # The streamlines should run until the maximum length is reached.
         for streamline in streamlines:
-            length = len(streamline) * 0.25
+            length = (len(streamline) - 1) * 0.25
             assert length == pytest.approx(maximum_length)
 
     def test_circle(self):
@@ -179,5 +179,5 @@ class TestTractogram:
 
         # The streamlines should run until the maximum lenght is reached.
         for streamline in streamlines:
-            length = len(streamline) * 0.25
+            length = (len(streamline) - 1) * 0.25
             assert length == pytest.approx(maximum_length)

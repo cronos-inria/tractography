@@ -99,8 +99,41 @@ def test_tractogram_rejects_save_interval_smaller_than_step_size():
 		)
 
 
-def test_tractogram_respects_save_interval_and_maximum_length():
-	"""Sample at save_at intervals and stop when the point buffer is full."""
+def test_tractogram_rejects_maximum_length_smaller_than_save_interval():
+	"""Reject storage caps that cannot hold even the initial seed point."""
+	domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1)), np.eye(4)))
+	field = tg.field.Image(Nifti1Image(np.ones((1, 1, 1, 15)), np.eye(4)))
+	algorithm = tg.algorithm.Transport(
+		tg.local.RealSymmetricSphericalHarmonics(15), step_size=0.1
+	)
+	seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
+	error_message = (
+		"maximum_streamline_length must be greater than or equal to save_at"
+	)
+
+	with np.testing.assert_raises_regex(ValueError, error_message):
+		tractogram(
+			algorithm,
+			domain,
+			field,
+			seeds,
+			save_at=1.0,
+			maximum_streamline_length=0.5,
+		)
+
+	with np.testing.assert_raises_regex(ValueError, error_message):
+		tg.tractogram(
+			field,
+			seeds,
+			domain,
+			algorithm,
+			save_at=1.0,
+			maximum_streamline_length=0.5,
+		)
+
+
+def test_tractogram_respects_save_interval_and_step_limit():
+	"""Save points at intervals while using the shared integration-step cap."""
 	domain = tg.domain.Image(
 		Nifti1Image(np.ones((20, 1, 1), dtype=np.uint8), np.eye(4))
 	)
@@ -124,9 +157,9 @@ def test_tractogram_respects_save_interval_and_maximum_length():
 	)
 
 	streamline = np.asarray(result.streamlines[0])
-	assert len(streamline) == 6
+	assert len(streamline) == 7
 	np.testing.assert_allclose(
-		streamline[:, 0], np.arange(0.0, 3.0, 0.5), atol=1e-6
+		streamline[:, 0], np.arange(7, dtype=np.float32) * 0.5, atol=1e-6
 	)
 	np.testing.assert_allclose(streamline[:, 1:], 0.0, atol=1e-6)
 
