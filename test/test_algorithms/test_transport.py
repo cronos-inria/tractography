@@ -185,7 +185,7 @@ class TestTractogram:
         fod, wm, _ = test.data.cross()
         # Generate the tractogram.
         tractogram = run_tractogram(
-            tg.nifti.multiply(fod, wm), 10000, tg.algorithm.Transport
+            test.data.mask_fod(fod, wm), 10000, tg.algorithm.Transport
         )
 
         # Streamlines should cover the whole cross, but not go outside of it.

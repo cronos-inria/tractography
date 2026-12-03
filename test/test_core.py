@@ -12,7 +12,6 @@ def test_public_package_namespace():
         "domain",
         "field",
         "local",
-        "nifti",
         "opencl",
         "seeds",
         "tracking",
@@ -25,6 +24,8 @@ def test_public_package_namespace():
 
     assert expected_exports <= set(tg.__all__)
     assert all(hasattr(tg, name) for name in tg.__all__)
+    assert "nifti" not in tg.__all__
+    assert not hasattr(tg, "nifti")
     assert isinstance(tg.__version__, str) and tg.__version__
     assert not hasattr(tg, "seeds_module")
 

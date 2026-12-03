@@ -94,6 +94,16 @@ def cross(shape=(10, 10, 1), n_coefficients=45):
     return fod, mask, segmentation
 
 
+def mask_fod(fod, mask):
+    """Apply an aligned binary mask to every coefficient of an FOD image."""
+    fod_data = np.asanyarray(fod.dataobj, dtype=np.float32)
+    mask_data = np.asanyarray(mask.dataobj, dtype=np.float32)
+    data = fod_data * mask_data[..., np.newaxis]
+    header = fod.header.copy()
+    header.set_data_dtype(data.dtype)
+    return nib.Nifti1Image(data, fod.affine, header=header)
+
+
 def _uniform_tensor_field(tensor, shape, bvectors):
     """Generate a uniform tensor field (the tensor is the same in all voxels)"""
     field = np.zeros(shape + (len(bvectors),))

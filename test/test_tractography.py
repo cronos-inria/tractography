@@ -276,7 +276,7 @@ class TestConnectome:
         """Test that the connectivity matrix from the deterministic algorithm has the expected shape and labels"""
 
         fod, wm, segmentation = test.data.cross()
-        fod = tg.nifti.multiply(fod, wm)
+        fod = test.data.mask_fod(fod, wm)
         n_seeds = 10000
         tracking_algorithm = make_algorithm(fod, tg.algorithm.Deterministic)
         matrix, labels = tg.connectome(
@@ -310,7 +310,7 @@ class TestConnectome:
         """Test that the connectivity matrix from the probabilistic algorithm has the expected shape and labels"""
 
         fod, wm, segmentation = test.data.cross()
-        fod = tg.nifti.multiply(fod, wm)
+        fod = test.data.mask_fod(fod, wm)
         n_seeds = 10000
         tracking_algorithm = make_algorithm(fod, tg.algorithm.Probabilistic)
         matrix, labels = tg.connectome(
@@ -344,7 +344,7 @@ class TestConnectome:
         """Test that the connectivity matrix from the diffusion algorithm has the expected shape and labels"""
 
         fod, wm, segmentation = test.data.cross()
-        fod = tg.nifti.multiply(fod, wm)
+        fod = test.data.mask_fod(fod, wm)
         n_seeds = 10000
         tracking_algorithm = make_algorithm(
             fod, tg.algorithm.Diffusion, noise_variance=0.01
@@ -369,7 +369,7 @@ class TestConnectome:
         """Test that the connectivity matrix from the transport algorithm has the expected shape and labels"""
 
         fod, wm, segmentation = test.data.cross()
-        fod = tg.nifti.multiply(fod, wm)
+        fod = test.data.mask_fod(fod, wm)
         n_seeds = 10000
         tracking_algorithm = make_algorithm(fod, tg.algorithm.Transport)
         matrix, labels = tg.connectome(
