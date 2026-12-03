@@ -3,6 +3,34 @@ import numpy as np
 import tractography as tg
 
 
+def test_public_package_namespace():
+    """The package exports its supported modules and top-level API explicitly."""
+    expected_exports = {
+        "__version__",
+        "algorithm",
+        "data",
+        "domain",
+        "field",
+        "kde",
+        "local",
+        "nifti",
+        "opencl",
+        "seeds",
+        "tracking",
+        "utils",
+        "OpenCLRuntime",
+        "connectome",
+        "tod",
+        "tractogram",
+    }
+
+    assert expected_exports <= set(tg.__all__)
+    assert all(hasattr(tg, name) for name in tg.__all__)
+    assert isinstance(tg.__version__, str) and tg.__version__
+    assert tg.kde.__name__ == "tractography.kde"
+    assert not hasattr(tg, "seeds_module")
+
+
 def test_cart2sph_normalizes_and_handles_origin():
     points = np.array(
         [
