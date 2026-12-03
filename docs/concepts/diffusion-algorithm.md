@@ -59,7 +59,8 @@ $$
 $$
 
 where $\Delta t$ is `step_size` and $\sigma^2$ is `noise_variance`.
-When `noise_variance` is zero or negative, the implementation omits the random draws and uses a zero noise term.
+`gamma` and `noise_variance` must be finite and non-negative.
+When `noise_variance` is zero, the implementation omits the random draws and uses a zero noise term.
 
 The `update_orientation` methods expect `local_models` with shape `(n_orientations, model.n_parameters)` and `orientations` with shape `(n_orientations, 3)`.
 For tracking, each OpenCL work item initializes a private random state for its streamline and reuses it through that streamline's updates.

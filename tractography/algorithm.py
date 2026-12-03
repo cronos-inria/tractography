@@ -24,6 +24,16 @@ class Algorithm(Enum):
         return self.value
 
 
+def _validate_finite_nonnegative(name: str, value: float) -> None:
+    if not np.isfinite(value) or value < 0:
+        raise ValueError(f"{name} must be finite and non-negative.")
+
+
+def _validate_finite_positive(name: str, value: float) -> None:
+    if not np.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be finite and positive.")
+
+
 class BaseAlgorithm(ABC):
     """Abstract interface for algorithms that update orientations."""
 
@@ -73,7 +83,8 @@ class Transport(BaseAlgorithm):
 
     def __init__(self, local_model: BaseLocalModel, step_size: float = 0.001, gamma: float = 1.0):
         super().__init__(local_model, step_size=step_size)
-        self.gamma = gamma
+        _validate_finite_nonnegative("gamma", gamma)
+        self.gamma = float(gamma)
 
     def get_source(self) -> str:
         """Return the OpenCL source for the transport orientation update."""
@@ -186,8 +197,10 @@ class Diffusion(BaseAlgorithm):
         rng: utils.RNGInput = None,
     ):
         super().__init__(local_model, step_size=step_size)
-        self.gamma = gamma
-        self.noise_variance = noise_variance
+        _validate_finite_nonnegative("gamma", gamma)
+        _validate_finite_nonnegative("noise_variance", noise_variance)
+        self.gamma = float(gamma)
+        self.noise_variance = float(noise_variance)
         self._rng = utils.as_rng(rng)
 
     def get_source(self) -> str:
@@ -487,9 +500,17 @@ class Deterministic(BaseAlgorithm):
         step_size: float = 0.1,
     ):
         super().__init__(local_model, step_size=step_size)
-        self.max_iterations = max_iterations
-        self.tolerance = tolerance
-        self.max_step_size = max_step_size
+        if (
+            not isinstance(max_iterations, (int, np.integer))
+            or isinstance(max_iterations, (bool, np.bool_))
+            or max_iterations < 0
+        ):
+            raise ValueError("max_iterations must be a non-negative integer.")
+        _validate_finite_positive("tolerance", tolerance)
+        _validate_finite_positive("max_step_size", max_step_size)
+        self.max_iterations = int(max_iterations)
+        self.tolerance = float(tolerance)
+        self.max_step_size = float(max_step_size)
 
     def get_source(self) -> str:
         """Return OpenCL source for the deterministic Newton update."""

@@ -31,6 +31,7 @@ updated_opencl = tg.algorithm.update_orientation(
 The default iteration limit is 10 and the tolerance is `1e-5`.
 The OpenCL update angle is capped at 0.5 radians by default.
 Set these options with `max_iterations`, `tolerance`, and `max_step_size`, respectively.
+`max_iterations` must be a non-negative integer, and `tolerance` and `max_step_size` must be finite and positive.
 The NumPy implementation uses `max_iterations` and `tolerance`; `max_step_size` only affects OpenCL.
 The inherited `step_size` attribute is used by tracking to advance the streamline and is not used by either orientation update.
 
