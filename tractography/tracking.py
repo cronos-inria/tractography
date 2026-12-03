@@ -15,6 +15,16 @@ from .seeds import validate_seed_array
 from .utils import RNGInput, normalize_odf, rng_uint32
 
 
+def _maximum_tracking_steps(
+    step_size: float, maximum_streamline_length: float
+) -> int:
+    """Return the common integer step cap for a tracking-distance limit."""
+    step_size = float(step_size)
+    if not np.isfinite(step_size) or step_size <= 0:
+        raise ValueError("algorithm.step_size must be finite and positive.")
+    return int(np.floor(maximum_streamline_length / step_size))
+
+
 def tractogram(
         algorithm: BaseAlgorithm,
         domain: BaseDomain,
@@ -29,8 +39,11 @@ def tractogram(
     Each seed is advanced by the OpenCL implementation of ``algorithm`` while
     it remains inside ``domain`` and ``field`` can be evaluated. The returned
     streamline points are recorded at intervals of ``save_at``; the initial
-    seed position is always included. The storage limit is determined by
-    ``maximum_streamline_length``.
+    seed position is always included. ``maximum_streamline_length`` limits
+    propagation to
+    ``floor(maximum_streamline_length / algorithm.step_size)`` tracking steps.
+    The storage capacity is ``floor(maximum_streamline_length / save_at) + 1``
+    points, including the seed.
 
     Args:
         algorithm: Orientation-update algorithm, including the local model
@@ -44,8 +57,9 @@ def tractogram(
             interpreted in the coordinate system used by the domain and field.
         save_at: Distance interval between saved streamline points, in the
             coordinate units used by the inputs. Defaults to ``1.0``.
-        maximum_streamline_length: Maximum length reserved for each
-            streamline, in the same units. Defaults to ``300.0``.
+        maximum_streamline_length: Maximum propagation distance for each
+            streamline, in the same units. Must be at least ``save_at``.
+            Defaults to ``300.0``.
         runtime: Optional runtime to reuse. One is created when omitted.
 
     Returns:
@@ -55,7 +69,7 @@ def tractogram(
 
     Raises:
         ValueError: If the local model and field have different parameter
-            counts.
+            counts, or a numeric tracking option is invalid.
 
     Note:
         This function executes an OpenCL kernel and requires a working OpenCL
@@ -63,6 +77,19 @@ def tractogram(
         creating an OpenCL context.
     """
 
+    if not np.isfinite(save_at) or save_at <= 0:
+        raise ValueError("save_at must be finite and positive.")
+    if (
+        not np.isfinite(maximum_streamline_length)
+        or maximum_streamline_length < 0
+    ):
+        raise ValueError(
+            "maximum_streamline_length must be finite and non-negative."
+        )
+    if maximum_streamline_length < save_at:
+        raise ValueError(
+            "maximum_streamline_length must be greater than or equal to save_at."
+        )
     if save_at < algorithm.step_size:
         raise ValueError(
             "save_at must be greater than or equal to algorithm.step_size."
@@ -82,12 +109,15 @@ def tractogram(
     n_seeds = seeds.shape[0]
     if n_seeds == 0:
         return Tractogram([], affine_to_rasmm=np.eye(4))
+
+    # All tracking kernels use the same integration-step cap. The tractogram
+    # buffer is sized separately for its saved-point interval.
+    n_steps = _maximum_tracking_steps(
+        algorithm.step_size, maximum_streamline_length
+    )
+    n_points = int(np.floor(maximum_streamline_length / save_at)) + 1
     if runtime is None:
         runtime = OpenCLRuntime()
-
-    # Compute the maximum number of steps based on the maximum streamline
-    # length and the save interval.
-    n_steps = int(np.floor(maximum_streamline_length / save_at))
 
     # Create the OpenCL program from the domain source.
     source = domain.get_source() + field.get_source() + algorithm.get_source()
@@ -115,12 +145,12 @@ def tractogram(
         float4 orientation = seeds[gid * 2 + 1];
         uint2 rng_state = rng_init(rng_seed, gid);
 
-        streamlines[gid * $N_STEPS] = point;
+        streamlines[gid * $N_POINTS] = point;
         size_t n = 1;
         float time = 0;
         float tmp[$N_PARAMETERS];
         int domain_hint = -1;
-        while (n < $N_STEPS) {
+        for (uint step = 0; step < $N_STEPS; ++step) {
 
             // Check if we are still in the domain.
             domain_hint = domain_locate(domain, point.xyz, domain_hint);
@@ -142,20 +172,26 @@ def tractogram(
             time += algorithm.step_size;
             if (time >= save_at) {
                 time -= save_at;
-                streamlines[gid * $N_STEPS + n] = point - time * orientation;
-                n++;
+                if (n < $N_POINTS) {
+                    streamlines[gid * $N_POINTS + n] = point - time * orientation;
+                    n++;
+                }
             }
         }
         lengths[gid] = n;
     }
-    """).safe_substitute({"N_STEPS": n_steps, "N_PARAMETERS": field.n_parameters})
+    """).safe_substitute({
+        "N_STEPS": n_steps,
+        "N_POINTS": n_points,
+        "N_PARAMETERS": field.n_parameters,
+    })
 
     seeds_buffer = runtime.buffer_from_array(
         np.ascontiguousarray(seeds, dtype=clt.float), BufferAccess.READ_ONLY
     )
 
     # Prepare the streamlines buffer.
-    streamlines = np.zeros((n_seeds, n_steps, 4), dtype=clt.float)
+    streamlines = np.zeros((n_seeds, n_points, 4), dtype=clt.float)
     streamlines_buffer = runtime.allocate_buffer(streamlines.nbytes)
     lengths = np.zeros((n_seeds,), dtype=np.uint32)
     lengths_buffer = runtime.allocate_buffer(lengths.nbytes)
@@ -205,7 +241,8 @@ def tod(
         n_seeds: Number of boundary-seeded tracks to generate.
         rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
         maximum_streamline_length: Maximum propagation distance, in the
-            coordinate units used by the domain and field.
+            coordinate units used by the domain and field. Limits this track
+            to ``floor(maximum_streamline_length / algorithm.step_size)`` steps.
         runtime: Optional runtime to reuse. One is created when omitted.
 
     Returns:
@@ -238,10 +275,9 @@ def tod(
     inverse_affine = np.linalg.inv(affine).astype(clt.float)
     raw_tod = np.zeros(output_shape + (45,), dtype=np.float32)
 
-    step_size = float(algorithm.step_size)
-    if not np.isfinite(step_size) or step_size <= 0:
-        raise ValueError("algorithm.step_size must be finite and positive.")
-    n_steps = int(np.floor(maximum_streamline_length / step_size))
+    n_steps = _maximum_tracking_steps(
+        algorithm.step_size, maximum_streamline_length
+    )
     if n_seeds == 0 or n_steps == 0:
         header = image.header.copy()
         header.set_data_dtype(np.float32)
@@ -423,7 +459,8 @@ def connectome(
         n_seeds: Number of boundary-seeded tracks to generate.
         rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
         maximum_streamline_length: Maximum propagation distance, in the
-            coordinate units used by the domain and field.
+            coordinate units used by the domain and field. Limits this track
+            to ``floor(maximum_streamline_length / algorithm.step_size)`` steps.
         minimum_streamline_length: Minimum distance actually propagated for a
             track to contribute. Defaults to zero.
         runtime: Optional runtime to reuse. One is created when omitted.
@@ -463,10 +500,9 @@ def connectome(
     if n_seeds == 0 or n_vertices == 0:
         return csr_matrix((n_vertices, n_vertices), dtype=np.float32)
 
-    step_size = float(algorithm.step_size)
-    if not np.isfinite(step_size) or step_size <= 0:
-        raise ValueError("algorithm.step_size must be finite and positive.")
-    n_steps = int(np.floor(maximum_streamline_length / step_size))
+    n_steps = _maximum_tracking_steps(
+        algorithm.step_size, maximum_streamline_length
+    )
     if n_steps == 0:
         return csr_matrix((n_vertices, n_vertices), dtype=np.float32)
 

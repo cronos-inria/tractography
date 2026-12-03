@@ -67,9 +67,11 @@ Directions are checked for finite, non-zero length and normalized before trackin
 Positions, directions, the domain, and the field must use compatible coordinates.
 The field's parameter count must match the algorithm's local model parameter count.
 
-The kernel advances each seed using the algorithm's OpenCL update and stops when the point leaves the domain or the field cannot be evaluated.
-It includes the initial seed position and saves subsequent points at intervals of `save_at` (default `1.0`).
-`maximum_streamline_length` (default `300.0`) sets the per-streamline storage capacity, computed as `floor(maximum_streamline_length / save_at)` points.
+The tracking kernels for `tg.tractogram`, `tg.tod`, and `tg.connectome` share the same step limit: `floor(maximum_streamline_length / algorithm.step_size)`.
+`maximum_streamline_length` (default `300.0`) must be at least `save_at` for tractogram tracking.
+`tg.tractogram` includes the initial seed position and saves subsequent points at intervals of `save_at` (default `1.0`).
+Its storage capacity is computed separately as `floor(maximum_streamline_length / save_at) + 1` points, including the initial seed.
+The step limit can prevent the final saved point from reaching the requested maximum distance when the step and save intervals do not align.
 Streamlines can terminate earlier when tracking leaves the domain or field.
 
 For example, after constructing compatible `algorithm`, `domain`, and `field` objects, pass an array from `tg.domain.boundary.seed(domain.boundary, ...)` or a caller-supplied seed array directly:

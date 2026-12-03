@@ -138,14 +138,14 @@ class TestExactSolutions:
         #
         #   P_{k+1} = P_k + dt * U_{k+1}
         #
-        # euler_intrinsic returns [U_0, U_1, ..., U_{n_steps-1}], so index k
+        # euler_intrinsic returns [U_0, U_1, ..., U_{n_steps}], so index k
         # (one-based Euler step) corresponds to u_ref[k].
         n_steps = int(np.floor(1.0 / 0.001))
-        u_ref = euler_intrinsic(0.001, theta_0, phi_0, epsilon, n_steps)
+        u_ref = euler_intrinsic(0.001, theta_0, phi_0, epsilon, n_steps + 1)
         seed_pos = np.array([10., 10., 10.])
-        expected = np.zeros((n_steps, 3))
+        expected = np.zeros((n_steps + 1, 3))
         expected[0] = seed_pos
-        for k in range(1, n_steps):
+        for k in range(1, n_steps + 1):
             expected[k] = expected[k - 1] + 0.001 * u_ref[k]
 
         # decimal=3 (tolerance +-5e-4 mm) comfortably covers the ~1.2e-3 mm
@@ -241,7 +241,7 @@ class TestTractogram:
         streamlines = tractogram.streamlines
 
         # The streamlines should run until the maximum lenght is reached.
-        length = len(streamlines[0]) * 0.25
+        length = (len(streamlines[0]) - 1) * 0.25
         assert length == pytest.approx(maximum_length)
 
     def test_mod(self):

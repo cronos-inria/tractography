@@ -61,7 +61,9 @@ def connectome(
         segmentation: Optional 3D image of positive integer region labels.
         distance_upper_bound: Maximum distance for assigning a boundary vertex
             to a nonzero segmentation voxel.
-        maximum_streamline_length: Maximum propagation distance.
+        maximum_streamline_length: Maximum propagation distance, limiting each
+            track to ``floor(maximum_streamline_length / algorithm.step_size)``
+            steps.
         minimum_streamline_length: Minimum propagated distance for a track to
             contribute to the connectome.
         runtime: Optional OpenCL runtime to reuse. One is created when omitted.
@@ -235,7 +237,9 @@ def tod(
             are used.
         algorithm: Orientation-update algorithm. Defaults to transport using
             the local model inferred from the field's parameter count.
-        maximum_streamline_length: Maximum propagation distance.
+        maximum_streamline_length: Maximum propagation distance, limiting each
+            track to ``floor(maximum_streamline_length / algorithm.step_size)``
+            steps.
         runtime: Optional OpenCL runtime to reuse. One is created when omitted.
         rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
 
@@ -419,6 +423,9 @@ def tractogram(
             the local model inferred from the field's parameter count.
         save_at: Distance interval between saved points, in field coordinates.
         maximum_streamline_length: Maximum propagation distance per track.
+            It limits tracking to ``floor(maximum_streamline_length /
+            algorithm.step_size)`` steps. Saved-point capacity is computed
+            separately from ``save_at`` and includes the initial seed.
         minimum_streamline_length: Minimum saved-point distance for retaining
             a streamline.
         batch_size: Maximum seeds passed to each low-level tracking call.
@@ -442,6 +449,10 @@ def tractogram(
         raise ValueError("save_at must be finite and positive.")
     if not np.isfinite(maximum_streamline_length) or maximum_streamline_length < 0:
         raise ValueError("maximum_streamline_length must be finite and non-negative.")
+    if maximum_streamline_length < save_at:
+        raise ValueError(
+            "maximum_streamline_length must be greater than or equal to save_at."
+        )
     if not np.isfinite(minimum_streamline_length) or minimum_streamline_length < 0:
         raise ValueError("minimum_streamline_length must be finite and non-negative.")
     if minimum_streamline_length > maximum_streamline_length:
