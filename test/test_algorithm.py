@@ -18,10 +18,10 @@ def _expected_quadratic_update(orientation, baseline, epsilon, step_size, gamma)
     """Compute one spherical exponential step from the analytic FOD gradient."""
     raw_value = baseline + epsilon * orientation[0] * orientation[2]
     value = np.logaddexp(0.0, 100.0 * raw_value) / 100.0
-    softmax_derivative = 1.0 / (1.0 + np.exp(-100.0 * raw_value))
+    softplus_derivative = 1.0 / (1.0 + np.exp(-100.0 * raw_value))
     gradient = epsilon * np.array([orientation[2], 0.0, orientation[0]])
     tangent_gradient = gradient - orientation * np.dot(orientation, gradient)
-    tangent = step_size * gamma * softmax_derivative / value * tangent_gradient
+    tangent = step_size * gamma * softplus_derivative / value * tangent_gradient
     tangent_norm = np.linalg.norm(tangent)
     if tangent_norm == 0:
         return orientation.copy()

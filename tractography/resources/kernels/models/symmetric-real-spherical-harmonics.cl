@@ -4,7 +4,7 @@
 #include "utils/core.cl"
 #include "utils/spharm.cl"
 
-#define SOFTMAX_SCALE 100.0f
+#define SOFTPLUS_SCALE 100.0f
 
 /**
  * NEAREST NEIGHBOR SYMMETRIC REAL SPHERICAL HARMONICS
@@ -41,9 +41,9 @@ model_value_t evaluate_interpolated_model(const float *interpolated_model, uint 
         evaluated_model.dphi += c * ylm_dp[i];
     }
 
-	// Softmax to ensure FOD > 0.
-    const float d = dsoftmax(evaluated_model.value, SOFTMAX_SCALE);
-	evaluated_model.value = softmax(evaluated_model.value, SOFTMAX_SCALE);
+	// Apply the smooth positive softplus transform to the FOD.
+    const float d = dsoftplus(evaluated_model.value, SOFTPLUS_SCALE);
+	evaluated_model.value = softplus(evaluated_model.value, SOFTPLUS_SCALE);
     evaluated_model.dtheta = evaluated_model.dtheta * d;
     evaluated_model.dphi = evaluated_model.dphi * d;
 

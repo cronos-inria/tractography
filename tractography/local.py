@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 import pyopencl.cltypes as clt
+from scipy.special import expit
 
 from .utils import ishtmtx, cart2sph
 from .opencl import BufferAccess, OpenCLRuntime
@@ -12,7 +13,7 @@ from .opencl import BufferAccess, OpenCLRuntime
 type Orientations = np.ndarray[tuple[int, int], Any]
 type LocalModelValues = np.ndarray[tuple[int, int], np.dtype[clt.float]]
 
-SOFTMAX_SCALE = 100.0
+SOFTPLUS_SCALE = 100.0
 
 
 class BaseLocalModel(ABC):
@@ -70,7 +71,7 @@ class BaseLocalModel(ABC):
 
 
 class RealSymmetricSphericalHarmonics(BaseLocalModel):
-    """Real symmetric spherical-harmonic model with a softmax output.
+    """Real symmetric spherical-harmonic model with a softplus output.
     
     This is the local model used by MRtrix and Dipy for fiber orientation
     distribution estimation. See https://userdocs.mrtrix.org/en/latest/concepts/spherical_harmonics.html
@@ -84,7 +85,7 @@ class RealSymmetricSphericalHarmonics(BaseLocalModel):
         return super().get_source() + Template("""
         #include "utils/core.cl"
         #include "utils/spharm.cl"
-        #define SOFTMAX_SCALE $SOFTMAX_SCALE
+        #define SOFTPLUS_SCALE $SOFTPLUS_SCALE
 
         ModelValue local_model_evaluate(float* model, float4 orientation) {
             
@@ -108,15 +109,18 @@ class RealSymmetricSphericalHarmonics(BaseLocalModel):
                 result.dphi += c * ylm_dp[i];
             }
 
-            // Softmax to ensure FOD > 0.
-            const float d = dsoftmax(result.value, SOFTMAX_SCALE);
-            result.value = softmax(result.value, SOFTMAX_SCALE);
+            // Apply the smooth positive softplus transform to the FOD.
+            const float d = dsoftplus(result.value, SOFTPLUS_SCALE);
+            result.value = softplus(result.value, SOFTPLUS_SCALE);
             result.dtheta = result.dtheta * d;
             result.dphi = result.dphi * d;
 
             return result;
         }
-        """).safe_substitute({"N_PARAMETERS": self.n_parameters, "SOFTMAX_SCALE": SOFTMAX_SCALE})
+        """).safe_substitute({
+            "N_PARAMETERS": self.n_parameters,
+            "SOFTPLUS_SCALE": SOFTPLUS_SCALE,
+        })
 
     def evaluate(
             self, 
@@ -136,7 +140,7 @@ class RealSymmetricSphericalHarmonics(BaseLocalModel):
             xyz coordinates of the orientations.
 
         Returns:
-            An array with columns for the softmax-transformed model value,
+            An array with columns for the softplus-transformed model value,
             theta derivative, and phi derivative divided by ``sin(theta)``.
         """
 
@@ -144,18 +148,18 @@ class RealSymmetricSphericalHarmonics(BaseLocalModel):
         if orientations.shape[0] == 0:
             return np.empty((0, 3), dtype=clt.float)
         
-        def softmax(x, k):
-            return np.where(x * k < 30.0, np.log(1 + np.exp(k * x)) / k, x)
+        def softplus(x, k):
+            return np.logaddexp(0.0, k * x) / k
 
-        def dsoftmax(x, k):
-            return 1.0 / (1 + np.exp(-k * x))
+        def dsoftplus(x, k):
+            return expit(k * x)
 
         phi, theta, _ = cart2sph(*orientations.T)
         mtx, mtx_derivatives = ishtmtx(phi, theta, self.n_parameters)
         value = np.einsum("ij,ij->i", mtx, parameters)
-        d = dsoftmax(value, SOFTMAX_SCALE)
+        d = dsoftplus(value, SOFTPLUS_SCALE)
 
-        value = softmax(value, SOFTMAX_SCALE)
+        value = softplus(value, SOFTPLUS_SCALE)
 
         # The derivative with respect to phi needs to be divided by sin(theta).
         dphi_numerator = np.einsum("ij,ij->i", mtx_derivatives[1], parameters)
