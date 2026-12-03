@@ -147,7 +147,6 @@ def tractogram(
 
         streamlines[gid * $N_POINTS] = point;
         size_t n = 1;
-        float time = 0;
         float tmp[$N_PARAMETERS];
         int domain_hint = -1;
         for (uint step = 0; step < $N_STEPS; ++step) {
@@ -168,12 +167,19 @@ def tractogram(
             // Move the point forward.
             point += algorithm.step_size * orientation;
             
-            // Move time forward and record point if necessary.
-            time += algorithm.step_size;
-            if (time >= save_at) {
-                time -= save_at;
+            // Derive elapsed distance from the step index instead of
+            // accumulating float32 increments. The tolerance accounts for
+            // rounding when elapsed distance should equal a save boundary.
+            const float elapsed = (float)(step + 1) * algorithm.step_size;
+            const float target_time = (float)n * save_at;
+            const float rounding_tolerance = 8.0f * 1.1920929e-7f
+                * fmax(fabs(elapsed), fabs(target_time));
+            if (elapsed >= target_time ||
+                target_time - elapsed <= rounding_tolerance) {
                 if (n < $N_POINTS) {
-                    streamlines[gid * $N_POINTS + n] = point - time * orientation;
+                    const float overshoot = fmax(elapsed - target_time, 0.0f);
+                    streamlines[gid * $N_POINTS + n] =
+                        point - overshoot * orientation;
                     n++;
                 }
             }
