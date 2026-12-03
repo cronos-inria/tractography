@@ -55,15 +55,19 @@ float4 exps2(float4 p, float4 x, float t) {
     return c * p + x * (s / n);
 }
 
-float softmax(float x, float k) {
-	if (x * k < 30.0f)
-		return log(1 + exp(k * x)) / k;
-	return x;
+float softplus(float x, float k) {
+    const float scaled_x = k * x;
+    return fmax(x, 0.0f) + log1p(exp(-fabs(scaled_x))) / k;
 }
 
 
-float dsoftmax(float x, float k) {
-	return 1.0f / (1 + exp(-k * x));
+float dsoftplus(float x, float k) {
+    const float scaled_x = k * x;
+    if (scaled_x >= 0.0f) {
+        return 1.0f / (1.0f + exp(-scaled_x));
+    }
+    const float exp_x = exp(scaled_x);
+    return exp_x / (1.0f + exp_x);
 }
 
 inline float modulus(float a, float b) {

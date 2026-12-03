@@ -43,6 +43,23 @@ def test_local_model_evaluate():
     assert np.allclose(result, reference, rtol=1e-4, atol=1e-4)
 
 
+@pytest.mark.parametrize("amplitude", [40.0, -40.0])
+def test_spherical_harmonic_softplus_is_stable(amplitude):
+    """Keep the softplus and its derivative finite at large amplitudes."""
+    parameters = np.zeros((1, 15), dtype=np.float32)
+    parameters[0, 0] = amplitude
+    orientations = np.array([[1.0, 0.0, 0.0]], dtype=np.float32)
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+
+    with np.errstate(over="raise", invalid="raise"):
+        numpy_result = model.evaluate(parameters, orientations)
+    opencl_result = tg.local.evaluate(model, parameters, orientations)
+
+    assert np.all(np.isfinite(numpy_result))
+    assert np.all(np.isfinite(opencl_result))
+    np.testing.assert_allclose(opencl_result, numpy_result, rtol=1e-5, atol=1e-6)
+
+
 def test_local_model_evaluate_per_orientation_parameters():
     """Evaluate each orientation with its corresponding coefficient row."""
     n_orientations = 12
