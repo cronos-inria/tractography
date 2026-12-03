@@ -164,6 +164,38 @@ def test_tractogram_respects_save_interval_and_step_limit():
 	np.testing.assert_allclose(streamline[:, 1:], 0.0, atol=1e-6)
 
 
+def test_tractogram_saves_decimal_interval_at_step_limit():
+	"""Float32 step rounding must not drop a save at the maximum length."""
+	domain = tg.domain.Image(
+		Nifti1Image(np.ones((3, 1, 1), dtype=np.uint8), np.eye(4))
+	)
+	field_data = np.zeros((3, 1, 1, 15), dtype=np.float32)
+	field_data[..., 0] = 1.0
+	field = tg.field.Image(Nifti1Image(field_data, np.eye(4)))
+	algorithm = tg.algorithm.Transport(
+		tg.local.RealSymmetricSphericalHarmonics(15),
+		step_size=0.01,
+		gamma=0.0,
+	)
+	seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
+
+	result = tg.tractogram(
+		field,
+		seeds,
+		domain,
+		algorithm,
+		save_at=1.0,
+		maximum_streamline_length=1.0,
+		minimum_streamline_length=1.0,
+	)
+
+	assert len(result.streamlines) == 1
+	streamline = np.asarray(result.streamlines[0])
+	assert len(streamline) == 2
+	assert streamline[-1, 0] <= 1.0
+	assert np.isclose(streamline[-1, 0], 1.0, atol=1e-6)
+
+
 def test_tractogram_accepts_diffusion_algorithm():
 	"""Run the stochastic algorithm through the shared tracking kernel."""
 	domain = tg.domain.Image(
