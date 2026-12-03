@@ -68,7 +68,11 @@ class BaseAlgorithm(ABC):
     def update_orientation(
         self, local_models: np.ndarray, orientations: Orientations
     ) -> Orientations:
-        """Update orientations using the algorithm's NumPy implementation."""
+        """Update orientations using the algorithm's NumPy implementation.
+
+        Implementations must return finite unit directions. The tracking
+        kernels rely on this contract and do not validate updated directions.
+        """
 
 
 class Transport(BaseAlgorithm):

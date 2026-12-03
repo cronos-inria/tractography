@@ -16,6 +16,8 @@ A concrete subclass initializes the base class with a `tg.local.BaseLocalModel` 
 The `local_models` array contains one row of model parameters per orientation and has shape `(n_orientations, local_model.n_parameters)`.
 The `orientations` array has shape `(n_orientations, 3)`, with Cartesian directions in each row.
 The method returns updated directions with the same shape.
+Both NumPy and OpenCL implementations must return finite, unit-length directions for valid inputs.
+The tracking kernels assume this contract and do not check updated directions for finiteness or length.
 
 ## Implementing a subclass
 
