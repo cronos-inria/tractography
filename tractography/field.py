@@ -95,7 +95,8 @@ class Image(BaseField):
                 dot(f.inverse_affine[1], point_h),
                 dot(f.inverse_affine[2], point_h),
                 1.0f);
-            int3 voxel = convert_int3(rint(voxel_h.xyz));
+            // Match domain and TOD indexing: voxel cells are [i - 0.5, i + 0.5).
+            int3 voxel = convert_int3(floor(voxel_h.xyz + 0.5f));
             
             // Sample the image at the voxel coordinates (nearest neighbor).
             if (voxel.x >= 0 && voxel.x < f.dims.x &&
@@ -125,7 +126,9 @@ class Image(BaseField):
     def evaluate(self, points: Points) -> FieldValues:
 
         # Convert all points to homogeneous coordinates.
-        voxel = np.round(apply_affine(self.inverse_affine, points)).astype(int)
+        voxel = np.floor(
+            apply_affine(self.inverse_affine, points) + 0.5
+        ).astype(int)
 
         # Check if the voxel coordinates are within the image bounds.
         x, y, z = voxel[:, :3].T
