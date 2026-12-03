@@ -7,8 +7,8 @@ import nibabel as nib
 from nibabel.nifti1 import Nifti1Image
 
 import tractography as tg
-from . import utils as cli_utils
 
+from . import utils as cli_utils
 
 _N_SEEDS = 1_000_000
 _MAXIMUM_STREAMLINE_LENGTH = 300.0

@@ -1,8 +1,8 @@
 from itertools import permutations
 
-from nibabel.nifti1 import Nifti1Image
 import numpy as np
 import pytest
+from nibabel.nifti1 import Nifti1Image
 
 import tractography as tg
 
@@ -35,7 +35,9 @@ def _grid_shell():
                     vertices.append(corner)
                 cell.append(vertex_indices[corner])
             tetrahedra.append(cell)
-    return np.asarray(vertices, dtype=np.float64), np.asarray(tetrahedra, dtype=np.int32)
+    return np.asarray(vertices, dtype=np.float64), np.asarray(
+        tetrahedra, dtype=np.int32
+    )
 
 
 def test_tetrahedral_domain_validates_array_inputs_and_mesh():
@@ -81,8 +83,15 @@ def test_tetrahedral_domain_extracts_oriented_boundary_and_locates_points():
 def test_tetrahedral_domain_omits_shared_faces_and_supports_disconnected_cells():
     vertices = np.array(
         [
-            [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1],
-            [3, 0, 0], [4, 0, 0], [3, 1, 0], [3, 0, 1],
+            [0, 0, 0],
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+            [0, 0, -1],
+            [3, 0, 0],
+            [4, 0, 0],
+            [3, 1, 0],
+            [3, 0, 1],
         ],
         dtype=float,
     )
@@ -92,9 +101,7 @@ def test_tetrahedral_domain_omits_shared_faces_and_supports_disconnected_cells()
     assert len(domain.boundary.faces) == 10
     assert domain.boundary.is_watertight
     np.testing.assert_array_equal(
-        domain.locate(
-            [[0.1, 0.1, 0.1], [3.1, 0.1, 0.1], [2, 2, 2]], [0, 0, 0]
-        ),
+        domain.locate([[0.1, 0.1, 0.1], [3.1, 0.1, 0.1], [2, 2, 2]], [0, 0, 0]),
         [0, 2, -1],
     )
 
@@ -102,7 +109,11 @@ def test_tetrahedral_domain_omits_shared_faces_and_supports_disconnected_cells()
 def test_tetrahedral_domain_records_face_neighbors():
     vertices = np.array(
         [
-            [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1],
+            [0, 0, 0],
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+            [0, 0, -1],
         ],
         dtype=float,
     )
@@ -114,15 +125,17 @@ def test_tetrahedral_domain_records_face_neighbors():
     assert domain.tetrahedron_neighbors[1, 3] == 0
     assert np.count_nonzero(domain.tetrahedron_neighbors[0] == -1) == 3
     assert np.count_nonzero(domain.tetrahedron_neighbors[1] == -1) == 3
-    np.testing.assert_array_equal(
-        domain.locate([[0.2, 0.2, -0.1]], hints=[0]), [1]
-    )
+    np.testing.assert_array_equal(domain.locate([[0.2, 0.2, -0.1]], hints=[0]), [1])
 
 
 def test_tetrahedral_domain_selects_labels_and_labels_new_boundary_faces():
     vertices = np.array(
         [
-            [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1],
+            [0, 0, 0],
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+            [0, 0, -1],
         ],
         dtype=float,
     )
@@ -142,7 +155,8 @@ def test_tetrahedral_domain_selects_labels_and_labels_new_boundary_faces():
             "ij,ij->i",
             domain.boundary.face_normals,
             domain.boundary.triangles_center - vertices[cells[0]].mean(axis=0),
-        ) > 0
+        )
+        > 0
     )
 
     points = np.array([[0.1, 0.1, 0.1], [0.1, 0.1, -0.1]])
@@ -176,7 +190,9 @@ def test_tetrahedral_domain_orients_hollow_grid_boundary_into_cavity():
     assert np.count_nonzero(cavity_faces) == 12
     assert np.all(np.einsum("ij,ij->i", normals[cavity_faces], toward_cavity) > 0)
 
-    outer_faces = np.isclose(centers, 0.0).any(axis=1) | np.isclose(centers, 3.0).any(axis=1)
+    outer_faces = np.isclose(centers, 0.0).any(axis=1) | np.isclose(centers, 3.0).any(
+        axis=1
+    )
     away_from_center = centers[outer_faces] - np.array([1.5, 1.5, 1.5])
     assert np.all(np.einsum("ij,ij->i", normals[outer_faces], away_from_center) > 0)
     assert domain.locate([[1.5, 1.5, 1.5]])[0] == -1
@@ -186,8 +202,12 @@ def test_tetrahedral_domain_orients_hollow_grid_boundary_into_cavity():
 def test_tetrahedral_domain_rejects_nonmanifold_faces():
     vertices = np.array(
         [
-            [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1],
-            [0, 0, -1], [0.2, 0.2, 2],
+            [0, 0, 0],
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+            [0, 0, -1],
+            [0.2, 0.2, 2],
         ],
         dtype=float,
     )
@@ -201,9 +221,7 @@ def test_tetrahedral_domain_cpu_tolerance_and_hint_fallback():
     domain = tg.domain.Tetrahedral(vertices, cells)
     normal = np.ones(3) / np.sqrt(3.0)
     face_center = np.array([1.0 / 3.0] * 3)
-    points = np.array(
-        [face_center + normal * 0.99e-4, face_center + normal * 1.01e-4]
-    )
+    points = np.array([face_center + normal * 0.99e-4, face_center + normal * 1.01e-4])
 
     np.testing.assert_array_equal(domain.locate(points), [0, -1])
     np.testing.assert_array_equal(domain.locate([[0.1, 0.1, 0.1]], [99]), [0])
@@ -267,9 +285,7 @@ def test_tetrahedral_opencl_bvh_fallback_returns_lowest_matching_id():
     base_vertices, base_cell = _single_tetrahedron()
     vertices = []
     cells = []
-    for cell_id, offset in enumerate(
-        [0.0, 1.5e-4, 3.0, 6.0, 9.0, 12.0]
-    ):
+    for cell_id, offset in enumerate([0.0, 1.5e-4, 3.0, 6.0, 9.0, 12.0]):
         start = len(vertices)
         vertices.extend(base_vertices + np.array([offset, 0.0, 0.0]))
         cells.append(base_cell[0] + start)
@@ -284,9 +300,7 @@ def test_tetrahedral_opencl_bvh_fallback_returns_lowest_matching_id():
 
 
 def test_tetrahedral_domain_is_accepted_by_tracking():
-    vertices = np.array(
-        [[0, 0, 0], [4, 0, 0], [0, 4, 0], [0, 0, 4]], dtype=float
-    )
+    vertices = np.array([[0, 0, 0], [4, 0, 0], [0, 4, 0], [0, 0, 4]], dtype=float)
     domain = tg.domain.Tetrahedral(vertices, np.array([[0, 1, 2, 3]]))
     field_data = np.zeros((5, 5, 5, 15), dtype=np.float32)
     field_data[..., 0] = 1.0

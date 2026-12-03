@@ -13,3 +13,19 @@ from .core import (
     locate,
 )
 from .io import export_boundary, load, save
+
+__all__ = [
+    "boundary",
+    "BoundaryMesh",
+    "BaseDomain",
+    "ContainsResult",
+    "Image",
+    "LocateResult",
+    "Points",
+    "Tetrahedral",
+    "contains",
+    "locate",
+    "export_boundary",
+    "load",
+    "save",
+]

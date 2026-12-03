@@ -10,8 +10,8 @@ from pathlib import Path
 
 import meshio
 import numpy as np
-import tractography as tg
 
+import tractography as tg
 
 WHITE_MATTER_LABELS = (2, 41, 251, 252, 253, 254, 255)
 POSTCENTRAL_LABELS = (1022, 2022)
@@ -33,11 +33,7 @@ def main(
     # download() caches iflow between runs and returns its extracted data folder.
     data_directory = tg.data.download()
     mesh_path = (
-        data_directory
-        / "derivatives"
-        / "sub-001"
-        / "mri2tet"
-        / "aparc+aseg.vtu"
+        data_directory / "derivatives" / "sub-001" / "mri2tet" / "aparc+aseg.vtu"
     )
     # This VTU contains tetrahedral cells and a cell-data array named "label".
     # Its point coordinates are already in world millimeters, so do not apply

@@ -8,11 +8,12 @@ import argparse
 from pathlib import Path
 from typing import cast
 
+import meshio
 import nibabel as nib
+import numpy as np
 from nibabel.nifti1 import Nifti1Image
 from nibabel.spatialimages import SpatialImage
-import meshio
-import numpy as np
+
 import tractography as tg
 
 
@@ -25,24 +26,17 @@ def main(output_directory: Path = Path(".")) -> Path:
     Returns:
         Path to the VTU mesh containing boundary geometry and density point data.
     """
-    
+
     # download() caches iflow between runs and returns its extracted data folder.
     data_directory = tg.data.download()
     wm_path = (
-        data_directory
-        / "derivatives"
-        / "sub-001"
-        / "freesurfer"
-        / "mri"
-        / "wm.mgz"
+        data_directory / "derivatives" / "sub-001" / "freesurfer" / "mri" / "wm.mgz"
     )
     # wm.mgz is a 3D FreeSurfer image in anatomical space. Its affine is kept
     # when constructing the domain so boundary coordinates use world space.
     wm_image = cast(SpatialImage, nib.loadsave.load(wm_path))
     wm_mask = np.asanyarray(wm_image.dataobj, dtype=np.float32) != 0
-    domain = tg.domain.Image(
-        Nifti1Image(wm_mask.astype(np.uint8), wm_image.affine)
-    )
+    domain = tg.domain.Image(Nifti1Image(wm_mask.astype(np.uint8), wm_image.affine))
 
     # Make the superior-inferior world coordinate the sampling weight. The
     # normalization maps the lowest and highest boundary locations to 0 and 1.

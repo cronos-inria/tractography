@@ -1,8 +1,8 @@
 import h5py
-from nibabel.nifti1 import Nifti1Image
 import meshio
 import numpy as np
 import pytest
+from nibabel.nifti1 import Nifti1Image
 
 import tractography as tg
 
@@ -26,11 +26,14 @@ def test_image_domain_hdf5_round_trip_preserves_locator_and_boundary(tmp_path):
     values[1, 1, 1] = 4
     values[2, 1, 1] = 9
     affine = np.array(
-        [[-2.0, 0.0, 0.0, 10.0], [0.0, 3.0, 0.0, -4.0], [0.0, 0.0, 1.5, 6.0], [0, 0, 0, 1]]
+        [
+            [-2.0, 0.0, 0.0, 10.0],
+            [0.0, 3.0, 0.0, -4.0],
+            [0.0, 0.0, 1.5, 6.0],
+            [0, 0, 0, 1],
+        ]
     )
-    domain = tg.domain.Image(
-        Nifti1Image(values, affine), include_labels=[4]
-    )
+    domain = tg.domain.Image(Nifti1Image(values, affine), include_labels=[4])
     domain.boundary.density = np.linspace(0.1, 1.0, len(domain.boundary.vertices))
     path = tmp_path / "saved-domain.h5"
 
@@ -66,21 +69,25 @@ def test_tetrahedral_domain_hdf5_round_trip_preserves_selection_and_boundary(tmp
     np.testing.assert_array_equal(loaded.vertices, domain.vertices)
     np.testing.assert_array_equal(loaded.tetrahedra, domain.tetrahedra)
     np.testing.assert_array_equal(loaded.labels, domain.labels)
-    np.testing.assert_array_equal(loaded.source_cell_indices, domain.source_cell_indices)
-    np.testing.assert_array_equal(loaded.tetrahedron_neighbors, domain.tetrahedron_neighbors)
+    np.testing.assert_array_equal(
+        loaded.source_cell_indices, domain.source_cell_indices
+    )
+    np.testing.assert_array_equal(
+        loaded.tetrahedron_neighbors, domain.tetrahedron_neighbors
+    )
     np.testing.assert_array_equal(loaded.boundary.vertices, domain.boundary.vertices)
     np.testing.assert_array_equal(loaded.boundary.faces, domain.boundary.faces)
     np.testing.assert_array_equal(loaded.boundary.labels, domain.boundary.labels)
     np.testing.assert_array_equal(loaded.boundary.density, domain.boundary.density)
     probes = np.array([[0.1, 0.1, 0.1], [0.1, 0.1, -0.1], [2.0, 2.0, 2.0]])
     np.testing.assert_array_equal(loaded.locate(probes), domain.locate(probes))
-    np.testing.assert_array_equal(loaded.locate(probes, [0, 0, 0]), domain.locate(probes, [0, 0, 0]))
+    np.testing.assert_array_equal(
+        loaded.locate(probes, [0, 0, 0]), domain.locate(probes, [0, 0, 0])
+    )
 
 
 def test_domain_hdf5_round_trip_preserves_boundary_sampling(tmp_path):
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((2, 2, 2), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((2, 2, 2), dtype=np.uint8), np.eye(4)))
     domain.boundary.density = np.linspace(0.1, 1.0, len(domain.boundary.vertices))
     path = tmp_path / "sample-domain.h5"
     tg.domain.save(domain, path)
@@ -119,9 +126,7 @@ def test_domain_hdf5_save_rejects_custom_domains(tmp_path):
 
 
 def test_domain_hdf5_export_boundary_writes_vtu(tmp_path):
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4)))
     path = tg.domain.export_boundary(domain, tmp_path / "boundary.vtu")
 
     assert path.is_file()

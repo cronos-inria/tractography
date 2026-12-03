@@ -4,7 +4,6 @@ from pathlib import Path
 
 import tractography as tg
 
-
 _DESCRIPTION = """
 Download and extract the public iflow example dataset used by the tutorials in
 the documentation. The dataset is cached, so a completed download is reused

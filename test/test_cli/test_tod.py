@@ -1,12 +1,11 @@
-from pathlib import Path
 from unittest.mock import MagicMock
 
-from nibabel.nifti1 import Nifti1Image
 import numpy as np
+from nibabel.nifti1 import Nifti1Image
 
-from tractography.cli import tod as cli_tod
 import tractography as tg
 import tractography.cli
+from tractography.cli import tod as cli_tod
 
 
 def test_main_loads_files_and_delegates_to_public_tod(monkeypatch, tmp_path):
@@ -37,9 +36,7 @@ def test_main_loads_files_and_delegates_to_public_tod(monkeypatch, tmp_path):
 
     assert load.call_args_list[0].args == (field_path,)
     assert load.call_args_list[1].args == (domain_path,)
-    make_algorithm.assert_called_once_with(
-        field, tg.algorithm.Algorithm.TRANSPORT, 37
-    )
+    make_algorithm.assert_called_once_with(field, tg.algorithm.Algorithm.TRANSPORT, 37)
     run_tod.assert_called_once_with(
         field, 123, domain, algorithm, maximum_streamline_length=12.0, rng=37
     )
@@ -54,9 +51,17 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_tod, "main", mock_main)
     args = tractography.cli.parse_arguments(
         [
-            "tod", str(field_path), str(output_path),
-            "--number-of-seeds", "12", "--domain", str(domain_path),
-            "--maximum-streamline-length", "25", "--rng", "42",
+            "tod",
+            str(field_path),
+            str(output_path),
+            "--number-of-seeds",
+            "12",
+            "--domain",
+            str(domain_path),
+            "--maximum-streamline-length",
+            "25",
+            "--rng",
+            "42",
         ]
     )
     tractography.cli.main(args)

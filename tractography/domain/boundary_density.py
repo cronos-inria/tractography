@@ -60,7 +60,9 @@ def from_roi(
     return np.asarray(weights, dtype=np.float32)
 
 
-def from_labels(boundary: Trimesh, labels: int | np.ndarray | list[int] | tuple[int, ...]) -> np.ndarray:
+def from_labels(
+    boundary: Trimesh, labels: int | np.ndarray | list[int] | tuple[int, ...]
+) -> np.ndarray:
     """Return vertex weights for faces carrying any of the selected labels.
 
     A vertex receives weight one when it belongs to at least one selected

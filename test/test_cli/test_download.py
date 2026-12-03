@@ -1,11 +1,13 @@
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from tractography.cli import download as cli_download
 import tractography.cli
+from tractography.cli import download as cli_download
 
 
-def test_main_delegates_to_data_download_and_prints_result(monkeypatch, tmp_path, capsys):
+def test_main_delegates_to_data_download_and_prints_result(
+    monkeypatch, tmp_path, capsys
+):
     directory = tmp_path / "cache"
     dataset_directory = directory / "iflow"
     download = MagicMock(return_value=dataset_directory)

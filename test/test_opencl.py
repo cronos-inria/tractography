@@ -36,9 +36,7 @@ def test_runtime_quotes_packaged_include_path_with_spaces(tmp_path, monkeypatch)
     """Build a program when the packaged include directory contains spaces."""
     kernel_dir = tmp_path / "kernel resources"
     kernel_dir.mkdir()
-    (kernel_dir / "probe.cl").write_text(
-        "#define INCLUDED_VALUE 1\n", encoding="utf-8"
-    )
+    (kernel_dir / "probe.cl").write_text("#define INCLUDED_VALUE 1\n", encoding="utf-8")
     monkeypatch.setattr(opencl, "_KERNEL_DIR", kernel_dir)
     runtime = OpenCLRuntime()
     program = runtime.build_program(

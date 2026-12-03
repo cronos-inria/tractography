@@ -4,13 +4,13 @@ from pathlib import Path
 from typing import cast
 
 import nibabel as nib
-from nibabel.nifti1 import Nifti1Image
 import numpy as np
+from nibabel.nifti1 import Nifti1Image
 from scipy.sparse import csr_matrix, save_npz
 
 import tractography as tg
-from . import utils as cli_utils
 
+from . import utils as cli_utils
 
 _N_SEEDS = 1_000_000
 _DISTANCE_UPPER_BOUND = 4.0
@@ -67,9 +67,7 @@ def main(
 
 def add_parser(subparsers):
     """Register the connectome command and its file-based arguments."""
-    parser = subparsers.add_parser(
-        "connectome", description=_DESCRIPTION, help=_HELP
-    )
+    parser = subparsers.add_parser("connectome", description=_DESCRIPTION, help=_HELP)
     parser.add_argument("field_path", type=Path, help="4D local-model NIfTI image")
     parser.add_argument("connectome_path", type=Path, help="output connectome .npz")
     cli_utils.add_n_seeds_argument(parser)
@@ -77,7 +75,9 @@ def add_parser(subparsers):
     cli_utils.add_algorithm_argument(parser)
     cli_utils.add_rng_argument(parser)
     parser.add_argument(
-        "--segmentation", dest="segmentation_path", type=Path,
+        "--segmentation",
+        dest="segmentation_path",
+        type=Path,
         help="optional 3D region-label NIfTI image",
     )
     parser.add_argument(

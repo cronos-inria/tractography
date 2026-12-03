@@ -5,16 +5,13 @@ import sys
 import unittest
 from pathlib import Path
 
-import nibabel as nib
 import meshio
+import nibabel as nib
 import numpy as np
-
 
 _REPOSITORY_ROOT = Path(__file__).parents[2]
 _EXAMPLE = _REPOSITORY_ROOT / "examples" / "iflow_tractogram.py"
-_BOUNDARY_DENSITY_EXAMPLE = (
-    _REPOSITORY_ROOT / "examples" / "iflow_boundary_density.py"
-)
+_BOUNDARY_DENSITY_EXAMPLE = _REPOSITORY_ROOT / "examples" / "iflow_boundary_density.py"
 _POSTCENTRAL_SEEDING_EXAMPLE = (
     _REPOSITORY_ROOT / "examples" / "iflow_postcentral_seeding.py"
 )

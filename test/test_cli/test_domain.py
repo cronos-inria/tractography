@@ -2,14 +2,14 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import meshio
-from nibabel.nifti1 import Nifti1Image
-from nibabel.freesurfer.mghformat import MGHImage
 import numpy as np
 import pytest
+from nibabel.freesurfer.mghformat import MGHImage
+from nibabel.nifti1 import Nifti1Image
 
-from tractography.cli import domain as cli_domain
 import tractography as tg
 import tractography.cli
+from tractography.cli import domain as cli_domain
 
 
 def _image(path: Path) -> Path:

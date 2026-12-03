@@ -3,10 +3,10 @@
 from pathlib import Path
 
 import nibabel as nib
-from nibabel.streamlines.tck import TckFile
-from nibabel.streamlines.tractogram import Tractogram
 import numpy as np
 import numpy.typing as npt
+from nibabel.streamlines.tck import TckFile
+from nibabel.streamlines.tractogram import Tractogram
 
 
 def validate_seed_array(seeds: npt.ArrayLike) -> npt.NDArray[np.float32]:
@@ -32,7 +32,9 @@ def validate_seed_array(seeds: npt.ArrayLike) -> npt.NDArray[np.float32]:
         raise ValueError("seeds must contain only finite values.")
 
     if not np.all(result[:, 3] == 1) or not np.all(result[:, 7] == 0):
-        raise ValueError("seed position and orientation homogeneous values must be 1 and 0.")
+        raise ValueError(
+            "seed position and orientation homogeneous values must be 1 and 0."
+        )
 
     directions = result[:, 4:7]
     lengths = np.linalg.norm(directions.astype(np.float64), axis=1)
@@ -71,9 +73,7 @@ def save(filename: str | Path, seeds: npt.ArrayLike) -> None:
                 ),
                 axis=1,
             )
-            tractogram = Tractogram(
-                list(data), affine_to_rasmm=np.eye(4)
-            )
+            tractogram = Tractogram(list(data), affine_to_rasmm=np.eye(4))
             TckFile(tractogram).save(path)
         case _:
             raise ValueError(f"Unknown file type {path.suffix}")

@@ -130,9 +130,7 @@ class BVH:
             runtime.buffer_from_array(self.bounds_min, BufferAccess.READ_ONLY),
             runtime.buffer_from_array(self.bounds_max, BufferAccess.READ_ONLY),
             runtime.buffer_from_array(self.nodes, BufferAccess.READ_ONLY),
-            runtime.buffer_from_array(
-                self.ordered_primitives, BufferAccess.READ_ONLY
-            ),
+            runtime.buffer_from_array(self.ordered_primitives, BufferAccess.READ_ONLY),
             clt.uint(self.n_nodes),
         ]
 

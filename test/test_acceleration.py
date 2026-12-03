@@ -62,9 +62,7 @@ def test_bvh_validates_bounds_and_leaf_size():
 
 
 def test_triangle_bvh_builds_bounds_and_supplies_opencl_source():
-    vertices = np.array(
-        [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 2]], dtype=np.float64
-    )
+    vertices = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 2]], dtype=np.float64)
     triangles = np.array([[0, 1, 2], [0, 1, 3]], dtype=np.int32)
 
     bvh = TriangleBVH(vertices, triangles)

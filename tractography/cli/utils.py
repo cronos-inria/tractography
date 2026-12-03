@@ -1,15 +1,13 @@
 import argparse
 from pathlib import Path
-from typing import TypeAlias
 
 import nibabel as nib
 from nibabel.nifti1 import Nifti1Image
 from nibabel.spatialimages import SpatialImage
-import numpy as np
 
 import tractography as tg
 
-DomainInput: TypeAlias = Nifti1Image | tg.domain.BaseDomain
+type DomainInput = Nifti1Image | tg.domain.BaseDomain
 
 DEFAULT_N_SEEDS = 1_000_000
 DEFAULT_ALGORITHM = tg.algorithm.Algorithm.TRANSPORT
@@ -79,9 +77,7 @@ def load_domain(domain_path: Path | None) -> DomainInput | None:
     mesh = meshio.read(domain_path)
     tetrahedra = mesh.cells_dict.get("tetra")
     nonempty_cell_blocks = [
-        cell_block
-        for cell_block in mesh.cells
-        if len(cell_block.data) > 0
+        cell_block for cell_block in mesh.cells if len(cell_block.data) > 0
     ]
     unsupported_types = {
         cell_block.type
@@ -134,9 +130,13 @@ def _non_negative_int(value: str) -> int:
     try:
         parsed = int(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"must be a valid integer, not {value!r}") from exc
+        raise argparse.ArgumentTypeError(
+            f"must be a valid integer, not {value!r}"
+        ) from exc
 
     if parsed < 0:
-        raise argparse.ArgumentTypeError(f"must be a non-negative integer, not {value!r}")
+        raise argparse.ArgumentTypeError(
+            f"must be a non-negative integer, not {value!r}"
+        )
 
     return parsed

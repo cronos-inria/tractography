@@ -24,18 +24,14 @@ def test_image_domain_and_field_use_same_half_voxel_rounding():
     """Domain and field map half-voxel faces to the higher-index cell."""
     data = np.arange(4 * 4 * 4, dtype=np.float32).reshape(4, 4, 4, 1)
     field = tg.field.Image(Nifti1Image(data, np.eye(4)))
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((4, 4, 4), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((4, 4, 4), dtype=np.uint8), np.eye(4)))
     points = np.array(
         [[0.5, 1.5, 2.5], [1.5, 0.5, 0.5], [-0.5, 2.5, 2.5]],
         dtype=np.float32,
     )
     indices = np.array([[1, 2, 3], [2, 1, 1], [0, 3, 3]])
     expected = data[indices[:, 0], indices[:, 1], indices[:, 2]]
-    expected_domain_ids = (
-        indices[:, 0] * 16 + indices[:, 1] * 4 + indices[:, 2]
-    )
+    expected_domain_ids = indices[:, 0] * 16 + indices[:, 1] * 4 + indices[:, 2]
 
     np.testing.assert_array_equal(domain.locate(points), expected_domain_ids)
     np.testing.assert_array_equal(field.evaluate(points), expected)
@@ -65,4 +61,3 @@ def test_field_evaluate_empty_points():
 
     assert result.shape == (0, 2)
     assert result.dtype == np.float32
-    
