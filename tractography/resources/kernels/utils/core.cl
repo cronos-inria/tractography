@@ -113,7 +113,7 @@ inline float4 apply_affine(const float4 affine[4], float4 point) {
 }
 
 inline uint3 to_index(float3 voxel) {
-	return (uint3) {round(voxel.x), round(voxel.y), round(voxel.z)};
+    return convert_uint3(floor(voxel + 0.5f));
 }
 
 inline uint MWC64X(uint2 *state)
