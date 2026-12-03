@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="auto">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        
+        <meta name="author" content="Inria Cronos">
+        
+        <link rel="shortcut icon" href="../../img/favicon.ico">
+        <title>Tractograms - tractography</title>
+        <link href="../../css/bootstrap.min.css" rel="stylesheet">
+        <link href="../../css/fontawesome.min.css" rel="stylesheet">
+        <link href="../../css/brands.min.css" rel="stylesheet">
+        <link href="../../css/solid.min.css" rel="stylesheet">
+        <link href="../../css/v4-font-face.min.css" rel="stylesheet">
+        <link href="../../css/base.css" rel="stylesheet">
+        <link id="hljs-light" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" disabled>
+        <link id="hljs-dark" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css" disabled>
+        <link href="../../css/style.css" rel="stylesheet">
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/p.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/y.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/t.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/h.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/o.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/n.min.js"></script>
+        <script>hljs.highlightAll();</script> 
+    </head>
+
+    <body>
+        <div class="navbar fixed-top navbar-expand-lg navbar-dark bg-primary">
+            <div class="container">
+                <a class="navbar-brand" href="../..">tractography</a>
+                <!-- Expander button -->
+                <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar-collapse" aria-controls="navbar-collapse" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <!-- Expanded navigation -->
+                <div id="navbar-collapse" class="navbar-collapse collapse">
+                        <!-- Main navigation -->
+                        <ul class="nav navbar-nav">
+                            <li class="nav-item">
+                                <a href="../.." class="nav-link">Home</a>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a href="#" class="nav-link dropdown-toggle active" aria-current="page" role="button" data-bs-toggle="dropdown"  aria-expanded="false">User Guide</a>
+                                <ul class="dropdown-menu">
+                                    
+<li>
+    <a href="../" class="dropdown-item">Overview</a>
+</li>
+                                    
+<li>
+    <a href="../installation/" class="dropdown-item">Installation</a>
+</li>
+                                    
+<li>
+    <a href="../getting-started/" class="dropdown-item">Getting Started</a>
+</li>
+                                    
+<li>
+    <a href="./" class="dropdown-item active" aria-current="page">Tractograms</a>
+</li>
+                                    
+<li>
+    <a href="../domains/" class="dropdown-item">Domains</a>
+</li>
+                                    
+<li>
+    <a href="../fields/" class="dropdown-item">Fields</a>
+</li>
+                                    
+<li>
+    <a href="../local-models/" class="dropdown-item">Local Models</a>
+</li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a href="#" class="nav-link dropdown-toggle" role="button" data-bs-toggle="dropdown"  aria-expanded="false">Concepts</a>
+                                <ul class="dropdown-menu">
+                                    
+<li>
+    <a href="../../concepts/" class="dropdown-item">Overview</a>
+</li>
+                                    
+<li>
+    <a href="../../concepts/conventions/" class="dropdown-item">Conventions</a>
+</li>
+                                    
+<li>
+    <a href="../../concepts/domain/" class="dropdown-item">Domain</a>
+</li>
+                                    
+<li>
+    <a href="../../concepts/local-models/" class="dropdown-item">Local Models</a>
+</li>
+                                    
+<li>
+    <a href="../../concepts/local-spherical-harmonics/" class="dropdown-item">Real Symmetric Spherical Harmonics</a>
+</li>
+                                    
+<li>
+    <a href="../../concepts/diffusion-tensor-imaging/" class="dropdown-item">Diffusion Tensor Imaging</a>
+</li>
+                                    
+<li>
+    <a href="../../concepts/transport-algorithm/" class="dropdown-item">Transport Orientation Algorithm</a>
+</li>
+                                    
+<li>
+    <a href="../../concepts/diffusion-algorithm/" class="dropdown-item">Diffusion Orientation Algorithm</a>
+</li>
+                                    
+<li>
+    <a href="../../concepts/deterministic-algorithm/" class="dropdown-item">Deterministic Orientation Algorithm</a>
+</li>
+                                    
+<li>
+    <a href="../../concepts/probabilistic-algorithm/" class="dropdown-item">Probabilistic Orientation Algorithm</a>
+</li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a href="#" class="nav-link dropdown-toggle" role="button" data-bs-toggle="dropdown"  aria-expanded="false">Developers</a>
+                                <ul class="dropdown-menu">
+                                    
+<li>
+    <a href="../../developer/" class="dropdown-item">Overview</a>
+</li>
+                                    
+<li>
+    <a href="../../developer/algorithm-interface/" class="dropdown-item">Algorithm Interface</a>
+</li>
+                                    
+<li>
+    <a href="../../developer/domains/" class="dropdown-item">Domain Interface</a>
+</li>
+                                    
+<li>
+    <a href="../../developer/fields/" class="dropdown-item">Field Interface</a>
+</li>
+                                    
+<li>
+    <a href="../../developer/contributing/" class="dropdown-item">Contributing</a>
+</li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a href="#" class="nav-link dropdown-toggle" role="button" data-bs-toggle="dropdown"  aria-expanded="false">About</a>
+                                <ul class="dropdown-menu">
+                                    
+<li>
+    <a href="../../about/release-notes/" class="dropdown-item">Release Notes</a>
+</li>
+                                    
+<li>
+    <a href="../../about/licence/" class="dropdown-item">Licence</a>
+</li>
+                                    
+<li>
+    <a href="../../about/related-software/" class="dropdown-item">Related Software</a>
+</li>
+                                </ul>
+                            </li>
+                            <li class="nav-item">
+                                <a href="https://github.com/cronos-inria/tractography" class="nav-link">GitHub</a>
+                            </li>
+                        </ul>
+
+                    <ul class="nav navbar-nav ms-md-auto">
+                        <li class="nav-item">
+                            <a href="#" class="nav-link" data-bs-toggle="modal" data-bs-target="#mkdocs_search_modal">
+                                <i class="fa fa-search"></i> Search
+                            </a>
+                        </li>
+                            <li class="nav-item">
+                                <a rel="prev" href="../getting-started/" class="nav-link">
+                                    <i class="fa fa-arrow-left"></i> Previous
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a rel="next" href="../domains/" class="nav-link">
+                                    Next <i class="fa fa-arrow-right"></i>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="https://github.com/cronos-inria/tractography" class="nav-link"><i class="fa-brands fa-github"></i> GitHub</a>
+                            </li>
+                            <li class="nav-item dropdown">
+                              <button id="theme-menu" aria-expanded="false" data-bs-toggle="dropdown" data-bs-display="static" aria-label="Toggle theme" class="nav-link dropdown-toggle">
+                                <i class="fa-solid fa-circle-half-stroke fa-fw"></i>
+                                <span class="d-lg-none ms-2">Toggle theme</span>
+                              </button>
+                              <ul class="dropdown-menu dropdown-menu-end">
+                                <li>
+                                  <button class="dropdown-item d-flex align-items-center" data-bs-theme-value="light" aria-pressed="false">
+                                    <i class="fa-solid fa-sun fa-fw"></i>
+                                    <span class="ms-2">Light</span>
+                                    <i class="fa-solid fa-check ms-auto d-none"></i>
+                                  </button>
+                                </li>
+                                <li>
+                                  <button class="dropdown-item d-flex align-items-center" data-bs-theme-value="dark" aria-pressed="false">
+                                    <i class="fa-solid fa-moon fa-fw"></i>
+                                    <span class="ms-2">Dark</span>
+                                    <i class="fa-solid fa-check ms-auto d-none"></i>
+                                  </button>
+                                </li>
+                                <li>
+                                  <button class="dropdown-item d-flex align-items-center" data-bs-theme-value="auto" aria-pressed="true">
+                                    <i class="fa-solid fa-circle-half-stroke fa-fw"></i>
+                                    <span class="ms-2">Auto</span>
+                                    <i class="fa-solid fa-check ms-auto"></i>
+                                  </button>
+                                </li>
+                              </ul>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <script src="../../js/darkmode.js"></script>
+
+        <div class="container">
+            <div class="row">
+                    <div class="col-md-3"><div class="navbar-expand-md bs-sidebar hidden-print affix" role="complementary">
+    <div class="navbar-header">
+        <button type="button" class="navbar-toggler collapsed" data-bs-toggle="collapse" data-bs-target="#toc-collapse" title="Table of Contents">
+            <span class="fa fa-angle-down"></span>
+        </button>
+    </div>
+
+    
+    <div id="toc-collapse" class="navbar-collapse collapse card bg-body-tertiary">
+        <ul class="nav flex-column">
+            
+            <li class="nav-item" data-bs-level="1"><a href="#tractograms" class="nav-link">Tractograms</a>
+              <ul class="nav flex-column">
+            <li class="nav-item" data-bs-level="2"><a href="#generate-a-tractogram" class="nav-link">Generate a tractogram</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#low-level-tracking-function" class="nav-link">Low-level tracking function</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+              </ul>
+            </li>
+        </ul>
+    </div>
+</div></div>
+                    <div class="col-md-9" role="main">
+
+<h1 id="tractograms">Tractograms</h1>
+<p>Tracking turns seed positions and directions into streamlines by repeatedly evaluating a local model and updating each direction.
+For most workflows, use the public <code>tg.tractogram</code> function, which adapts image inputs and a <code>BaseAlgorithm</code> instance to the shared low-level tracker in <code>tractography.tracking</code>.
+For algorithm classes and update parameters, see <a href="../../developer/algorithm-interface/">Base Algorithm</a> and <a href="../../concepts/transport-algorithm/">Transport Orientation Algorithm</a>.
+For the tracking region and the field supplying local-model coefficients, see <a href="../domains/">Domains</a> and <a href="../fields/">Fields</a>.</p>
+<h2 id="generate-a-tractogram">Generate a tractogram</h2>
+<p>The public function accepts a field or FOD image, an optional domain, an optional algorithm, and a seed array or seed count.
+Seed arrays must have shape <code>(n_seeds, 8)</code> and use the canonical layout <code>(x, y, z, 1, dx, dy, dz, 0)</code>.
+Directions are normalized before tracking.
+Text seed files retain a six-column position-and-direction format, which <code>tg.seeds.load</code> converts to the canonical eight-column array.
+Pass <code>rng=</code> to control generated boundary seeds with an integer, <code>numpy.random.Generator</code>, or <code>None</code>.
+This boundary RNG is independent of the algorithm RNG supplied when constructing <code>Diffusion</code> or <code>Probabilistic</code>.
+If the domain is omitted, nonzero image-field voxels define it; a <code>tg.domain.Image</code> or <code>tg.domain.Tetrahedral</code> instance can also be passed directly, as described in <a href="../domains/">Domains</a>.
+If the algorithm is omitted, transport is used with the local model selected automatically from the field's coefficient count, as described in <a href="../local-models/">Local Models</a>.
+OpenCL operations create a runtime automatically.
+To reuse a device context across seed generation and tracking calls, create <code>tg.opencl.OpenCLRuntime()</code> and pass it with <code>runtime=</code>.
+The example assumes <code>fod</code> and <code>white_matter</code> are compatible NIfTI images.
+See <a href="../getting-started/">Getting Started</a> for a complete example that loads these inputs, runs tracking, and saves the result.</p>
+<pre><code class="language-python">import tractography as tg
+
+model = tg.local.RealSymmetricSphericalHarmonics(fod.shape[-1])
+algorithm = tg.algorithm.Transport(model, step_size=0.001, gamma=1.0)
+domain = tg.domain.Image(white_matter)
+tractogram = tg.tractogram(
+    fod,
+    100,
+    domain,
+    algorithm,
+    save_at=0.25,
+    maximum_streamline_length=300.0,
+    batch_size=100,
+)
+</code></pre>
+<p>For example, sample boundary seeds and track them with one reused runtime:</p>
+<pre><code class="language-python">runtime = tg.opencl.OpenCLRuntime()
+domain = tg.domain.Image(white_matter)
+seeds = tg.domain.boundary.seed(domain.boundary, 100, runtime=runtime)
+tractogram = tg.tractogram(fod, seeds, domain, algorithm, runtime=runtime)
+</code></pre>
+<p>The returned NiBabel <code>Tractogram</code> contains streamlines in RAS+ millimeter coordinates.
+The <code>BaseAlgorithm</code> instance controls orientation updates and the integration step.
+<code>save_at</code>, <code>maximum_streamline_length</code>, <code>minimum_streamline_length</code>, and <code>batch_size</code> are explicit function options.
+<code>batch_size</code> bounds each low-level tracking call, while the returned tractogram is accumulated in memory.
+Use it if the tractogram does not fit in GPU memory.
+The optional <code>domain</code> argument supplies the tracking domain; otherwise, the nonzero FOD voxels define it.
+The Python function returns an in-memory tractogram.
+The CLI can write <code>.trx</code> output incrementally in configured seed batches, without collecting the entire tractogram in RAM.
+The tracking CLI accepts <code>--rng INTEGER</code> to make generated boundary seeds and stochastic algorithm updates reproducible.</p>
+<h2 id="low-level-tracking-function">Low-level tracking function</h2>
+<p><code>tractography.tracking.tractogram</code> is a lower-level OpenCL function for combining a <code>BaseAlgorithm</code>, <code>BaseDomain</code>, <code>BaseField</code>, and seed array directly.
+Unlike <code>tg.tractogram</code>, it does not adapt image inputs, and it accepts only canonical eight-column seed arrays.</p>
+<p>The <code>seeds</code> argument must have shape <code>(n_seeds, 8)</code>.
+Rows contain homogeneous positions <code>(x, y, z, 1)</code> and directions <code>(dx, dy, dz, 0)</code>.
+Directions are checked for finite, non-zero length and normalized before tracking.
+Positions, directions, the domain, and the field must use compatible coordinates.
+The field's parameter count must match the algorithm's local model parameter count.</p>
+<p>The tracking kernels for <code>tg.tractogram</code>, <code>tg.tod</code>, and <code>tg.connectome</code> share the same step limit: <code>floor(maximum_streamline_length / algorithm.step_size)</code>.
+<code>maximum_streamline_length</code> (default <code>300.0</code>) must be at least <code>save_at</code> for tractogram tracking.
+<code>tg.tractogram</code> includes the initial seed position and saves subsequent points at intervals of <code>save_at</code> (default <code>1.0</code>).
+Its storage capacity is computed separately as <code>floor(maximum_streamline_length / save_at) + 1</code> points, including the initial seed.
+The step limit can prevent the final saved point from reaching the requested maximum distance when the step and save intervals do not align.
+Streamlines can terminate earlier when tracking leaves the domain or field.</p>
+<p>For example, after constructing compatible <code>algorithm</code>, <code>domain</code>, and <code>field</code> objects, pass an array from <code>tg.domain.boundary.seed(domain.boundary, ...)</code> or a caller-supplied seed array directly:</p>
+<pre><code class="language-python">from tractography.tracking import tractogram as track
+
+result = track(algorithm, domain, field, seeds, save_at=1.0)
+</code></pre>
+<p>This lower-level function creates a runtime when omitted. Pass <code>runtime=</code> to reuse an existing <code>tg.opencl.OpenCLRuntime</code>.</p></div>
+            </div>
+        </div>
+
+        <footer class="col-md-12">
+            <hr>
+            <p>Documentation built with <a href="https://www.mkdocs.org/">MkDocs</a>.</p>
+        </footer>
+        <script src="../../js/bootstrap.bundle.min.js"></script>
+        <script>
+            var base_url = "../..",
+                shortcuts = {"help": 191, "next": 78, "previous": 80, "search": 83};
+        </script>
+        <script src="../../js/base.js"></script>
+        <script src="../../search/main.js"></script>
+
+        <div class="modal" id="mkdocs_search_modal" tabindex="-1" role="dialog" aria-labelledby="searchModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="searchModalLabel">Search</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>From here you can search these documents. Enter your search terms below.</p>
+                <form>
+                    <div class="form-group">
+                        <input type="search" class="form-control" placeholder="Search..." id="mkdocs-search-query" title="Type search term here">
+                    </div>
+                </form>
+                <div id="mkdocs-search-results" data-no-results-text="No results found"></div>
+            </div>
+            <div class="modal-footer">
+            </div>
+        </div>
+    </div>
+</div><div class="modal" id="mkdocs_keyboard_modal" tabindex="-1" role="dialog" aria-labelledby="keyboardModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="keyboardModalLabel">Keyboard Shortcuts</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width: 20%;">Keys</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="help shortcut"><kbd>?</kbd></td>
+                    <td>Open this help</td>
+                  </tr>
+                  <tr>
+                    <td class="next shortcut"><kbd>n</kbd></td>
+                    <td>Next page</td>
+                  </tr>
+                  <tr>
+                    <td class="prev shortcut"><kbd>p</kbd></td>
+                    <td>Previous page</td>
+                  </tr>
+                  <tr>
+                    <td class="search shortcut"><kbd>s</kbd></td>
+                    <td>Search</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="modal-footer">
+            </div>
+        </div>
+    </div>
+</div>
+
+    </body>
+</html>
