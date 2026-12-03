@@ -385,7 +385,6 @@ def tod(
 
             orientation = algorithm_update_orientation(
                 algorithm, local_model, orientation, &algorithm_rng_state);
-            if (!all(isfinite(orientation)) || length(orientation) < 0.5f) break;
             point += algorithm.step_size * orientation.xyz;
         }
         if (previous_index.x >= 0) {
@@ -567,7 +566,6 @@ def connectome(
                 (float4)(orientation, 0.0f),
                 &algorithm_rng_state
             ).xyz;
-            if (!all(isfinite(orientation)) || length(orientation) < 0.5f) break;
 
             previous_point = point;
             point += algorithm.step_size * orientation;
@@ -577,7 +575,7 @@ def connectome(
         if (tracked_steps * algorithm.step_size < minimum_streamline_length) return;
 
         // Check the final segment regardless of whether tracking stopped at
-        // the domain edge, the field, an invalid orientation, or the step cap.
+        // the domain edge, the field, or the step cap.
         float hit_t;
         const bool reached_boundary = bvh_segment_hit(
             domain.boundary_bvh,
