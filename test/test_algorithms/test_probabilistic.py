@@ -1,9 +1,8 @@
 import nibabel as nib
 import numpy as np
 
-import tractography as tg
-from tractography.opencl import OpenCLRuntime
 import test.data
+import tractography as tg
 from test.test_algorithms import run_tractogram
 from test.test_algorithms.exact_solutions import u0u3_coefficients
 

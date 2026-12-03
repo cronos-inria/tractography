@@ -1,5 +1,14 @@
 from importlib.metadata import PackageNotFoundError, version
 
+import numpy as np
+import numpy.typing as npt
+from nibabel.affines import apply_affine
+from nibabel.nifti1 import Nifti1Image
+from nibabel.spatialimages import SpatialImage
+from nibabel.streamlines.tractogram import Tractogram
+from scipy.sparse import csr_matrix
+from scipy.spatial import cKDTree
+
 from . import (
     algorithm,
     data,
@@ -11,19 +20,12 @@ from . import (
     tracking,
     utils,
 )
-from .opencl import OpenCLRuntime
 from .algorithm import BaseAlgorithm, Transport
-from .domain import BaseDomain, Image as ImageDomain, boundary
-from .field import BaseField, Image as ImageField
-
-from nibabel.affines import apply_affine
-from nibabel.nifti1 import Nifti1Image
-from nibabel.spatialimages import SpatialImage
-from nibabel.streamlines.tractogram import Tractogram
-import numpy as np
-import numpy.typing as npt
-from scipy.sparse import csr_matrix
-from scipy.spatial import cKDTree
+from .domain import BaseDomain, boundary
+from .domain import Image as ImageDomain
+from .field import BaseField
+from .field import Image as ImageField
+from .opencl import OpenCLRuntime
 
 try:
     __version__ = version("tractography")
@@ -152,9 +154,7 @@ def connectome(
     elif isinstance(field, BaseField):
         tracking_field = field
         local_model = (
-            local.from_shape((field.n_parameters,))
-            if algorithm is None
-            else None
+            local.from_shape((field.n_parameters,)) if algorithm is None else None
         )
         if isinstance(field, ImageField):
             domain_image = Nifti1Image(
@@ -179,16 +179,13 @@ def connectome(
             f"{tracking_field.n_parameters}"
         )
 
-    if domain is not None and not isinstance(
-        domain, (SpatialImage, BaseDomain)
-    ):
+    if domain is not None and not isinstance(domain, (SpatialImage, BaseDomain)):
         raise TypeError("domain must be a BaseDomain, SpatialImage, or None.")
     if isinstance(domain, SpatialImage):
         tracking_domain = ImageDomain(domain)
     elif domain is not None:
         tracking_domain = domain
     elif domain_image is not None:
-
         # Read directly from the proxy without populating the float64 cache.
         if not np.any(np.asanyarray(domain_image.dataobj) != 0):
             if labels is None:
@@ -196,9 +193,7 @@ def connectome(
             return np.zeros((len(labels), len(labels)), dtype=np.float32), labels
         tracking_domain = ImageDomain(domain_image)
     else:
-        raise ValueError(
-            "A domain is required when the field is not an image field."
-        )
+        raise ValueError("A domain is required when the field is not an image field.")
 
     boundary_matrix = tracking.connectome(
         tracking_algorithm,
@@ -314,9 +309,7 @@ def tod(
     elif isinstance(field, BaseField):
         tracking_field = field
         local_model = (
-            local.from_shape((field.n_parameters,))
-            if algorithm is None
-            else None
+            local.from_shape((field.n_parameters,)) if algorithm is None else None
         )
         if isinstance(field, ImageField):
             domain_image = Nifti1Image(
@@ -347,9 +340,7 @@ def tod(
             f"{tracking_field.n_parameters}"
         )
 
-    if domain is not None and not isinstance(
-        domain, (SpatialImage, BaseDomain)
-    ):
+    if domain is not None and not isinstance(domain, (SpatialImage, BaseDomain)):
         raise TypeError("domain must be a BaseDomain, SpatialImage, or None.")
     if isinstance(domain, SpatialImage):
         if domain.ndim != 3:
@@ -369,9 +360,7 @@ def tod(
     elif domain_image is not None:
         domain = domain_image
     else:
-        raise ValueError(
-            "A domain is required when the field is not an image field."
-        )
+        raise ValueError("A domain is required when the field is not an image field.")
 
     if grid_shape is None or grid_affine is None:
         raise ValueError(
@@ -387,7 +376,6 @@ def tod(
     )
 
     if isinstance(domain, SpatialImage):
-
         # Read directly from the proxy without populating the float64 cache.
         if not np.any(np.asanyarray(domain.dataobj) != 0):
             output_header = image_grid.header.copy()
@@ -515,9 +503,7 @@ def tractogram(
     elif isinstance(field, BaseField):
         tracking_field = field
         local_model = (
-            local.from_shape((field.n_parameters,))
-            if algorithm is None
-            else None
+            local.from_shape((field.n_parameters,)) if algorithm is None else None
         )
         if isinstance(field, ImageField):
             affine = np.linalg.inv(field.inverse_affine)
@@ -556,11 +542,11 @@ def tractogram(
         seeds = _seeds.validate_seed_array(seeds)
         n_seeds = len(seeds)
     else:
-        raise TypeError("seeds must be a non-negative integer or an (n_seeds, 8) array.")
+        raise TypeError(
+            "seeds must be a non-negative integer or an (n_seeds, 8) array."
+        )
 
-    if domain is not None and not isinstance(
-        domain, (SpatialImage, BaseDomain)
-    ):
+    if domain is not None and not isinstance(domain, (SpatialImage, BaseDomain)):
         raise TypeError("domain must be a BaseDomain, SpatialImage, or None.")
     if n_seeds == 0:
         return Tractogram([], affine_to_rasmm=np.eye(4))

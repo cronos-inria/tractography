@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import os
 import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import h5py
 import meshio
 import numpy as np
+
 from .boundary import BoundaryMesh
 
 if TYPE_CHECKING:
@@ -64,14 +65,18 @@ def save(domain: BaseDomain, path: str | os.PathLike[str]) -> None:
 
             if domain_type == "image":
                 image = domain
-                _write_dataset(file, "image/mask", np.asarray(image.values, dtype=np.uint8))
+                _write_dataset(
+                    file, "image/mask", np.asarray(image.values, dtype=np.uint8)
+                )
                 _write_dataset(file, "image/inverse_affine", image.inverse_affine)
             else:
                 tetrahedral = domain
                 group = file.create_group("tetrahedral")
                 _write_dataset(group, "vertices", tetrahedral.vertices)
                 _write_dataset(group, "tetrahedra", tetrahedral.tetrahedra)
-                _write_dataset(group, "source_cell_indices", tetrahedral.source_cell_indices)
+                _write_dataset(
+                    group, "source_cell_indices", tetrahedral.source_cell_indices
+                )
                 if tetrahedral.labels is not None:
                     _write_dataset(group, "labels", tetrahedral.labels)
 
@@ -112,7 +117,10 @@ def load(path: str | os.PathLike[str]) -> BaseDomain:
         if _text_attribute(file.attrs.get("format")) != _FORMAT_NAME:
             raise ValueError("File is not a tractography domain HDF5 file.")
         version = file.attrs.get("schema_version")
-        if not isinstance(version, (int, np.integer)) or int(version) != _SCHEMA_VERSION:
+        if (
+            not isinstance(version, (int, np.integer))
+            or int(version) != _SCHEMA_VERSION
+        ):
             raise ValueError(f"Unsupported domain schema version: {version!r}.")
         domain_type = _text_attribute(file.attrs.get("domain_type"))
         if _text_attribute(file.attrs.get("coordinate_units")) != "mm":
@@ -156,8 +164,10 @@ def load(path: str | os.PathLike[str]) -> BaseDomain:
                 source_cell_indices > np.iinfo(np.int64).max
             ):
                 raise ValueError("Source cell index exceeds the supported range.")
-            if labels is not None and labels.dtype.kind == "u" and np.any(
-                labels > np.iinfo(np.int64).max
+            if (
+                labels is not None
+                and labels.dtype.kind == "u"
+                and np.any(labels > np.iinfo(np.int64).max)
             ):
                 raise ValueError("Tetrahedron label exceeds the supported range.")
             if vertices.shape[1:] != (3,) or tetrahedra.shape[1:] != (4,):
@@ -195,11 +205,15 @@ def load(path: str | os.PathLike[str]) -> BaseDomain:
             boundary_faces > np.iinfo(np.int64).max
         ):
             raise ValueError("Boundary face index exceeds the supported range.")
-        if boundary_labels is not None and boundary_labels.dtype.kind == "u" and np.any(
-            boundary_labels > np.iinfo(np.int64).max
+        if (
+            boundary_labels is not None
+            and boundary_labels.dtype.kind == "u"
+            and np.any(boundary_labels > np.iinfo(np.int64).max)
         ):
             raise ValueError("Boundary label exceeds the supported range.")
-        if np.any(boundary_faces < 0) or np.any(boundary_faces >= len(boundary_vertices)):
+        if np.any(boundary_faces < 0) or np.any(
+            boundary_faces >= len(boundary_vertices)
+        ):
             raise ValueError("Boundary face index is out of range.")
         if len(density) != len(boundary_vertices):
             raise ValueError("Boundary density must align with boundary vertices.")

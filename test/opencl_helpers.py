@@ -4,7 +4,6 @@ from pathlib import Path
 
 from tractography.opencl import OpenCLRuntime
 
-
 _TEST_KERNEL_DIR = Path(__file__).parent / "resources" / "kernels"
 
 

@@ -1,4 +1,5 @@
 """Download example datasets used by tractography workflows."""
+
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
@@ -7,7 +8,6 @@ from urllib.request import urlopen
 from zipfile import BadZipFile, ZipFile, is_zipfile
 
 from platformdirs import user_cache_path
-
 
 _PCLOUD_LINK_CODE = "kZQcDV7ZaDfd2biArjL3KDHSoqMcCJsgqmck"
 _PCLOUD_DOWNLOAD_API = "https://eapi.pcloud.com/getpubzip"
@@ -56,10 +56,7 @@ def download(directory: str | Path | None = None, *, force: bool = False) -> Pat
         and not force
     ):
         return dataset_directory
-    if (
-        (dataset_directory.exists() or dataset_directory.is_symlink())
-        and not force
-    ):
+    if (dataset_directory.exists() or dataset_directory.is_symlink()) and not force:
         raise FileExistsError(
             f"{dataset_directory} already exists and is not a completed "
             "tractography download; pass force=True to replace it."
@@ -76,9 +73,8 @@ def download(directory: str | Path | None = None, *, force: bool = False) -> Pat
             expected_length = response.headers.get("Content-Length")
             with archive_path.open("wb") as archive:
                 copyfileobj(response, archive)
-            if (
-                expected_length is not None
-                and archive_path.stat().st_size != int(expected_length)
+            if expected_length is not None and archive_path.stat().st_size != int(
+                expected_length
             ):
                 raise RuntimeError(
                     "pCloud archive download was incomplete: expected "
@@ -143,4 +139,3 @@ def download(directory: str | Path | None = None, *, force: bool = False) -> Pat
             raise
 
     return dataset_directory
-

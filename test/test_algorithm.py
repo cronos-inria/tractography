@@ -74,7 +74,9 @@ def test_deterministic_rejects_invalid_max_iterations(max_iterations):
     """Require a non-negative integer iteration limit."""
     model = tg.local.RealSymmetricSphericalHarmonics(15)
 
-    with pytest.raises(ValueError, match="max_iterations must be a non-negative integer"):
+    with pytest.raises(
+        ValueError, match="max_iterations must be a non-negative integer"
+    ):
         tg.algorithm.Deterministic(model, max_iterations=max_iterations)
 
 
@@ -112,7 +114,9 @@ def test_transport_update_orientation():
     orientations[:, -1] = 1
     local_models = field.evaluate(points)
     reference_orientations = algorithm.update_orientation(local_models, orientations)
-    updated_orientations = tg.algorithm.update_orientation(algorithm, local_models, orientations)
+    updated_orientations = tg.algorithm.update_orientation(
+        algorithm, local_models, orientations
+    )
 
     assert np.allclose(reference_orientations, updated_orientations)
 
@@ -155,12 +159,12 @@ def test_transport_update_orientation_batches_distinct_models():
     algorithm = tg.algorithm.Transport(model, step_size=step_size, gamma=gamma)
 
     numpy_result = algorithm.update_orientation(local_models, orientations)
-    opencl_result = tg.algorithm.update_orientation(algorithm, local_models, orientations)
+    opencl_result = tg.algorithm.update_orientation(
+        algorithm, local_models, orientations
+    )
     expected = np.stack(
         [
-            _expected_quadratic_update(
-                orientation, base, epsilon, step_size, gamma
-            )
+            _expected_quadratic_update(orientation, base, epsilon, step_size, gamma)
             for orientation, (base, epsilon) in zip(orientations, fod_parameters)
         ]
     )
@@ -190,9 +194,7 @@ def test_exps2_zero_and_tangent_steps():
     result = tg.algorithm.exps2(orientations, tangents, 1.0)
 
     np.testing.assert_allclose(result[0], orientations[0])
-    np.testing.assert_allclose(
-        result[1], [np.cos(0.3), np.sin(0.3), 0.0], atol=1e-7
-    )
+    np.testing.assert_allclose(result[1], [np.cos(0.3), np.sin(0.3), 0.0], atol=1e-7)
     np.testing.assert_allclose(np.linalg.norm(result, axis=1), 1.0, atol=1e-7)
 
 
@@ -230,7 +232,9 @@ def test_deterministic_update_orientation_finds_local_maximum():
 
     assert isinstance(algorithm, tg.algorithm.BaseAlgorithm)
     assert maximum_value > initial_value
-    np.testing.assert_allclose(numpy_result[0], [1 / np.sqrt(2), 0.0, 1 / np.sqrt(2)], atol=2e-3)
+    np.testing.assert_allclose(
+        numpy_result[0], [1 / np.sqrt(2), 0.0, 1 / np.sqrt(2)], atol=2e-3
+    )
     np.testing.assert_allclose(opencl_result, numpy_result, atol=2e-3)
     np.testing.assert_allclose(np.linalg.norm(numpy_result, axis=1), 1.0, atol=1e-6)
 

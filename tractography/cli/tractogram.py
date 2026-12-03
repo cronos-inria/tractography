@@ -1,18 +1,17 @@
 """File-based entry point for tractogram generation."""
 
-import argparse
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 import nibabel as nib
+import numpy as np
 from nibabel.nifti1 import Nifti1Image
 from nibabel.streamlines.tractogram import Tractogram
-import numpy as np
 
 import tractography as tg
-from . import utils as cli_utils
 
+from . import utils as cli_utils
 
 _SAVE_AT = 1.0
 _MAXIMUM_STREAMLINE_LENGTH = 300.0
@@ -49,7 +48,6 @@ def _tracking_components(
     if isinstance(domain_image, tg.domain.BaseDomain):
         tracking_domain = domain_image
     elif domain_image is None:
-
         # Read the proxy directly to avoid get_fdata()'s cached float64 copy.
         fod_values = np.asanyarray(fod.dataobj)
         mask = np.any(fod_values != 0, axis=-1).astype(np.uint8)
@@ -58,9 +56,7 @@ def _tracking_components(
     else:
         tracking_domain = tg.domain.Image(domain_image)
 
-    return _TrackingComponents(
-        tracking_algorithm, tracking_domain, tg.field.Image(fod)
-    )
+    return _TrackingComponents(tracking_algorithm, tracking_domain, tg.field.Image(fod))
 
 
 def main(
@@ -99,9 +95,7 @@ def main(
         components = _tracking_components(field, tracking_algorithm, domain)
         if seeds_path is None:
             seeds = (
-                tg.domain.boundary.seed(
-                    components.domain.boundary, n_seeds
-                )
+                tg.domain.boundary.seed(components.domain.boundary, n_seeds)
                 if rng is None
                 else tg.domain.boundary.seed(
                     components.domain.boundary, n_seeds, rng=rng
@@ -152,7 +146,8 @@ def _write_trx_batches(
     batch_size: int,
 ) -> None:
     """Track and append seed batches directly to a memory-mapped TRX file."""
-    from trx.trx_file_memmap import TrxFile, save as save_trx
+    from trx.trx_file_memmap import TrxFile
+    from trx.trx_file_memmap import save as save_trx
 
     if not np.isfinite(save_at) or save_at <= 0:
         raise ValueError("save_at must be finite and positive.")
@@ -189,9 +184,7 @@ def _write_trx_batches(
                 if len(streamline) > minimum_points
             ]
             if streamlines:
-                batch_tractogram = Tractogram(
-                    streamlines, affine_to_rasmm=np.eye(4)
-                )
+                batch_tractogram = Tractogram(streamlines, affine_to_rasmm=np.eye(4))
                 # TrxFile.append(Tractogram) converts through a temporary
                 # directory that trx-python does not explicitly clean up.
                 # Build that small in-memory TrxFile here and append it
@@ -223,9 +216,7 @@ def _write_trx_batches(
 
 def add_parser(subparsers):
     """Register the tractogram command and its file-based arguments."""
-    parser = subparsers.add_parser(
-        "tractogram", description=_DESCRIPTION, help=_HELP
-    )
+    parser = subparsers.add_parser("tractogram", description=_DESCRIPTION, help=_HELP)
     parser.add_argument("field_path", type=Path, help="4D local-model NIfTI image")
     seed_options = parser.add_mutually_exclusive_group()
     seed_options.add_argument(
@@ -243,7 +234,9 @@ def add_parser(subparsers):
     cli_utils.add_algorithm_argument(parser)
     cli_utils.add_rng_argument(parser)
     parser.add_argument(
-        "--save-at", type=float, default=_SAVE_AT,
+        "--save-at",
+        type=float,
+        default=_SAVE_AT,
         help="distance interval between saved streamline points",
     )
     parser.add_argument(
@@ -261,7 +254,9 @@ def add_parser(subparsers):
         help="minimum saved-point distance for retaining a streamline",
     )
     parser.add_argument(
-        "--batch-size", type=int, default=_BATCH_SIZE,
+        "--batch-size",
+        type=int,
+        default=_BATCH_SIZE,
         help="maximum number of seeds tracked per batch",
     )
     parser.set_defaults(func=main)

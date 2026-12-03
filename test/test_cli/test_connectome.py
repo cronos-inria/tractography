@@ -1,13 +1,12 @@
-from pathlib import Path
 from unittest.mock import MagicMock
 
-from nibabel.nifti1 import Nifti1Image
 import numpy as np
+from nibabel.nifti1 import Nifti1Image
 from scipy.sparse import csr_matrix
 
-from tractography.cli import connectome as cli_connectome
 import tractography as tg
 import tractography.cli
+from tractography.cli import connectome as cli_connectome
 
 
 def test_main_loads_images_delegates_and_saves_labels(monkeypatch, tmp_path):
@@ -22,7 +21,8 @@ def test_main_loads_images_delegates_and_saves_labels(monkeypatch, tmp_path):
     labels = np.array([3, 8])
     algorithm = object()
     monkeypatch.setattr(
-        cli_connectome.nib.loadsave, "load",
+        cli_connectome.nib.loadsave,
+        "load",
         MagicMock(side_effect=[field, domain, segmentation]),
     )
     make_algorithm = MagicMock(return_value=algorithm)
@@ -70,9 +70,13 @@ def test_main_saves_unspecified_segmentation_as_sparse_matrix(monkeypatch, tmp_p
     output_path = tmp_path / "connectome.npz"
     field = Nifti1Image(np.ones((2, 2, 2, 45), dtype=np.float32), np.eye(4))
     matrix = csr_matrix([[0.0, 2.0], [4.0, 0.0]])
-    monkeypatch.setattr(cli_connectome.nib.loadsave, "load", MagicMock(return_value=field))
     monkeypatch.setattr(
-        cli_connectome.cli_utils, "make_tracking_algorithm", MagicMock(return_value=object())
+        cli_connectome.nib.loadsave, "load", MagicMock(return_value=field)
+    )
+    monkeypatch.setattr(
+        cli_connectome.cli_utils,
+        "make_tracking_algorithm",
+        MagicMock(return_value=object()),
     )
     monkeypatch.setattr(
         cli_connectome.tg, "connectome", MagicMock(return_value=(matrix, np.arange(2)))
@@ -86,7 +90,9 @@ def test_main_saves_unspecified_segmentation_as_sparse_matrix(monkeypatch, tmp_p
 
     assert save_sparse.call_args.args[0] == output_path
     assert isinstance(save_sparse.call_args.args[1], csr_matrix)
-    np.testing.assert_array_equal(save_sparse.call_args.args[1].toarray(), matrix.toarray())
+    np.testing.assert_array_equal(
+        save_sparse.call_args.args[1].toarray(), matrix.toarray()
+    )
     save_labels.assert_not_called()
 
 
@@ -100,12 +106,21 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
 
     args = tractography.cli.parse_arguments(
         [
-            "connectome", str(field_path), str(output_path),
-            "--number-of-seeds", "12", "--domain", str(domain_path),
-            "--segmentation", str(segmentation_path),
-            "--distance-upper-bound", "6.5",
-            "--maximum-streamline-length", "25",
-            "--minimum-streamline-length", "1.5",
+            "connectome",
+            str(field_path),
+            str(output_path),
+            "--number-of-seeds",
+            "12",
+            "--domain",
+            str(domain_path),
+            "--segmentation",
+            str(segmentation_path),
+            "--distance-upper-bound",
+            "6.5",
+            "--maximum-streamline-length",
+            "25",
+            "--minimum-streamline-length",
+            "1.5",
         ]
     )
     tractography.cli.main(args)

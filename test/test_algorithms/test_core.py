@@ -1,8 +1,8 @@
 import numpy as np
 
 import tractography as tg
-from tractography.opencl import BufferAccess, OpenCLRuntime
 from test.opencl_helpers import build_test_kernel_program
+from tractography.opencl import BufferAccess, OpenCLRuntime
 
 
 class TestCore:
@@ -20,9 +20,7 @@ class TestCore:
         cart = np.concatenate(
             (cart, np.array([[0, 0, -2, 0], [0, 0, 0, 0]], dtype=np.float32))
         )
-        sph = np.concatenate(
-            (sph, np.array([[0, np.pi], [0, 0]], dtype=np.float32))
-        )
+        sph = np.concatenate((sph, np.array([[0, np.pi], [0, 0]], dtype=np.float32)))
 
         runtime = OpenCLRuntime()
         cart_buffer = runtime.allocate_buffer(cart.nbytes, BufferAccess.READ_ONLY)

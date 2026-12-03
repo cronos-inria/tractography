@@ -3,8 +3,8 @@ import argparse
 import meshio
 import numpy as np
 import pytest
-from nibabel.nifti1 import Nifti1Image
 from nibabel.freesurfer.mghformat import MGHImage
+from nibabel.nifti1 import Nifti1Image
 
 import tractography as tg
 from tractography.cli.utils import (

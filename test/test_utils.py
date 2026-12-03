@@ -22,6 +22,7 @@ def test_normalize_odf_simple():
         normalized[..., 0] * np.sqrt(4 * np.pi), np.ones((3, 3, 3))
     )
 
+
 def test_normalize_odf_is_idempotent():
     """Normalizing multiple times should have no effect."""
     coeffs = np.random.rand(3, 3, 3, 45)

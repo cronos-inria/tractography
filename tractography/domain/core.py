@@ -1,15 +1,15 @@
 from abc import ABC, abstractmethod
 from typing import Any
 
-from nibabel.affines import apply_affine
-from nibabel.spatialimages import SpatialImage
 import numpy as np
 import pyopencl.cltypes as clt
+from nibabel.affines import apply_affine
+from nibabel.spatialimages import SpatialImage
 from trimesh import Trimesh
 
 from ..acceleration import TetrahedronBVH
 from ..opencl import BufferAccess, OpenCLRuntime
-from .boundary import BoundaryMesh, _fixed_point_cumulative_mass
+from .boundary import BoundaryMesh
 
 type Points = np.ndarray[tuple[int, int], Any]
 type LocateResult = np.ndarray[tuple[int], np.dtype[np.int32]]
@@ -34,9 +34,7 @@ class BaseDomain(ABC):
     append ``super().get_args(runtime)`` to include the boundary buffers.
     """
 
-    def __init__(
-        self, boundary: Trimesh, *, labels: np.ndarray | None = None
-    ) -> None:
+    def __init__(self, boundary: Trimesh, *, labels: np.ndarray | None = None) -> None:
         """Initialize the base domain.
 
         Boundary triangles must be non-degenerate and wound so their normals
@@ -55,7 +53,6 @@ class BaseDomain(ABC):
             metadata=dict(boundary.metadata),
             visual=visual,
         )
-        
 
     def get_source(self) -> str:
         """Return OpenCL definitions for boundary sampling and traversal."""
@@ -75,9 +72,7 @@ class BaseDomain(ABC):
         return self.boundary.get_args(runtime)
 
     @abstractmethod
-    def locate(
-        self, points: Points, hints: np.ndarray | None = None
-    ) -> LocateResult:
+    def locate(self, points: Points, hints: np.ndarray | None = None) -> LocateResult:
         """Return a domain-specific integer ID for each world-space point.
 
         Args:
@@ -221,7 +216,9 @@ class Image(BaseDomain):
             if image_values.dtype.kind not in "iuf" or not np.all(
                 np.isfinite(image_values)
             ):
-                raise ValueError("Label-based image domains require finite integer values.")
+                raise ValueError(
+                    "Label-based image domains require finite integer values."
+                )
             if image_values.dtype.kind == "f" and np.any(
                 image_values != np.floor(image_values)
             ):
@@ -238,7 +235,7 @@ class Image(BaseDomain):
         self.dims = np.ascontiguousarray((*image_data.shape, 0), dtype=clt.uint)
         affine = image_data.affine
         self.inverse_affine = np.ascontiguousarray(
-            np.linalg.inv(affine if affine is not None else np.eye(4)), 
+            np.linalg.inv(affine if affine is not None else np.eye(4)),
             dtype=clt.float,
         )
         if not np.any(self.values):
@@ -248,16 +245,18 @@ class Image(BaseDomain):
             affine if affine is not None else np.eye(4),
             boundary_source_labels,
         )
-        
+
         # Do not call fix_normals here. The voxel-face construction already
         # determines the correct orientation relative to occupied voxels.
         # Generic multibody repair can incorrectly reverse cavity surfaces.
-  
+
         super().__init__(boundary, labels=face_labels)
 
     def get_source(self) -> str:
         """Return OpenCL source for image location and boundary sampling."""
-        return super().get_source() + """
+        return (
+            super().get_source()
+            + """
         #define DOMAIN_ARGS \\
             BOUNDARY_ARGS, \\
             __global const int* domain_mask, \\
@@ -304,6 +303,7 @@ class Image(BaseDomain):
             return d.mask[idx] != 0 ? idx : -1;
         }
         """
+        )
 
     def get_args(self, runtime: OpenCLRuntime) -> list[Any]:
         """Create OpenCL buffers and return arguments for the image domain.
@@ -320,9 +320,7 @@ class Image(BaseDomain):
         )
         return super().get_args(runtime) + [values_buffer, self.dims, affine_buffer]
 
-    def locate(
-        self, points: Points, hints: np.ndarray | None = None
-    ) -> LocateResult:
+    def locate(self, points: Points, hints: np.ndarray | None = None) -> LocateResult:
         """Return flat C-order voxel IDs for occupied in-bounds points.
 
         Points are mapped to the nearest voxel using the image's inverse affine.
@@ -344,18 +342,14 @@ class Image(BaseDomain):
         x, y, z = voxel[:, :3].T
         width, height, depth = self.values.shape
         in_bounds = (
-            (0 <= x) & (x < width)
-            & (0 <= y) & (y < height)
-            & (0 <= z) & (z < depth)
+            (0 <= x) & (x < width) & (0 <= y) & (y < height) & (0 <= z) & (z < depth)
         )
 
         result = np.full(x.shape, -1, dtype=np.int32)
         occupied = np.zeros(x.shape, dtype=np.bool_)
         occupied[in_bounds] = self.values[*voxel[in_bounds].T] != 0
         result[occupied] = (
-            x[occupied] * (height * depth)
-            + y[occupied] * depth
-            + z[occupied]
+            x[occupied] * (height * depth) + y[occupied] * depth + z[occupied]
         )
         return result
 
@@ -418,7 +412,9 @@ class Tetrahedral(BaseDomain):
         if not np.all(np.isfinite(world_vertices)):
             raise ValueError("vertices must contain only finite coordinates.")
         if tetrahedra.dtype.kind == "u" and np.any(tetrahedra > np.iinfo(np.int64).max):
-            raise ValueError("tetrahedra contains an index outside the supported range.")
+            raise ValueError(
+                "tetrahedra contains an index outside the supported range."
+            )
         source_cells = np.asarray(tetrahedra, dtype=np.int64)
         if np.any(source_cells < 0) or np.any(source_cells >= len(world_vertices)):
             raise ValueError("tetrahedra contains an out-of-range vertex index.")
@@ -441,9 +437,7 @@ class Tetrahedral(BaseDomain):
             if source_labels is None:
                 raise ValueError("labels are required when include_labels is provided.")
             if np.any(source_labels == 0):
-                raise ValueError(
-                    "label 0 is reserved for the original mesh exterior."
-                )
+                raise ValueError("label 0 is reserved for the original mesh exterior.")
             selected_labels = _normalize_labels(include_labels, "include_labels")
             selected_source_cells = np.flatnonzero(
                 np.isin(source_labels, selected_labels)
@@ -471,7 +465,11 @@ class Tetrahedral(BaseDomain):
         for cell_id, cell in enumerate(source_cells):
             for omitted in range(4):
                 face_indices = np.delete(cell, omitted)
-                face = (int(face_indices[0]), int(face_indices[1]), int(face_indices[2]))
+                face = (
+                    int(face_indices[0]),
+                    int(face_indices[1]),
+                    int(face_indices[2]),
+                )
                 sorted_face = sorted(face)
                 key = (sorted_face[0], sorted_face[1], sorted_face[2])
                 owners = face_owners.setdefault(key, [])
@@ -489,7 +487,9 @@ class Tetrahedral(BaseDomain):
             len(selected_source_cells), dtype=np.int32
         )
         for owners in face_owners.values():
-            selected_owners = [owner for owner in owners if selected_source_mask[owner[0]]]
+            selected_owners = [
+                owner for owner in owners if selected_source_mask[owner[0]]
+            ]
             if len(selected_owners) == 0:
                 continue
             if len(selected_owners) == 2:
@@ -503,12 +503,12 @@ class Tetrahedral(BaseDomain):
                 continue
 
             cell_id, _, face = selected_owners[0]
-            excluded_owners = [owner for owner in owners if not selected_source_mask[owner[0]]]
+            excluded_owners = [
+                owner for owner in owners if not selected_source_mask[owner[0]]
+            ]
             if source_labels is not None:
                 boundary_labels.append(
-                    int(source_labels[excluded_owners[0][0]])
-                    if excluded_owners
-                    else 0
+                    int(source_labels[excluded_owners[0][0]]) if excluded_owners else 0
                 )
             face_array = np.asarray(face, dtype=np.int64)
             triangle = world_vertices[face_array]
@@ -546,8 +546,12 @@ class Tetrahedral(BaseDomain):
         self._barycentric_coefficients = np.ascontiguousarray(
             self._barycentric_coefficients, dtype=np.float64
         )
-        self._bounds_min = np.ascontiguousarray(cell_vertices.min(axis=1), dtype=np.float64)
-        self._bounds_max = np.ascontiguousarray(cell_vertices.max(axis=1), dtype=np.float64)
+        self._bounds_min = np.ascontiguousarray(
+            cell_vertices.min(axis=1), dtype=np.float64
+        )
+        self._bounds_max = np.ascontiguousarray(
+            cell_vertices.max(axis=1), dtype=np.float64
+        )
         self._tetrahedron_bvh = TetrahedronBVH(self._bounds_min, self._bounds_max)
 
         boundary = Trimesh(
@@ -566,7 +570,10 @@ class Tetrahedral(BaseDomain):
 
     def get_source(self) -> str:
         """Return OpenCL source for tetrahedron location and boundary sampling."""
-        return super().get_source() + self._tetrahedron_bvh.get_source() + r"""
+        return (
+            super().get_source()
+            + self._tetrahedron_bvh.get_source()
+            + r"""
         #define DOMAIN_ARGS \
             BOUNDARY_ARGS, \
             __global const float4* domain_barycentric_coefficients, \
@@ -659,6 +666,7 @@ class Tetrahedral(BaseDomain):
             return best;
         }
         """
+        )
 
     def get_args(self, runtime: OpenCLRuntime) -> list[Any]:
         """Upload tetrahedron geometry and return arguments in kernel order."""
@@ -666,23 +674,25 @@ class Tetrahedral(BaseDomain):
         bounds_max = np.zeros((self.n_tetrahedra, 4), dtype=clt.float)
         bounds_min[:, :3] = self._bounds_min
         bounds_max[:, :3] = self._bounds_max
-        return super().get_args(runtime) + [
-            runtime.buffer_from_array(
-                np.asarray(self._barycentric_coefficients, dtype=clt.float),
-                BufferAccess.READ_ONLY,
-            ),
-            runtime.buffer_from_array(bounds_min, BufferAccess.READ_ONLY),
-            runtime.buffer_from_array(bounds_max, BufferAccess.READ_ONLY),
-            runtime.buffer_from_array(
-                np.ascontiguousarray(self.tetrahedron_neighbors, dtype=np.int32),
-                BufferAccess.READ_ONLY,
-            ),
-            clt.uint(self.n_tetrahedra),
-        ] + self._tetrahedron_bvh.get_args(runtime)
+        return (
+            super().get_args(runtime)
+            + [
+                runtime.buffer_from_array(
+                    np.asarray(self._barycentric_coefficients, dtype=clt.float),
+                    BufferAccess.READ_ONLY,
+                ),
+                runtime.buffer_from_array(bounds_min, BufferAccess.READ_ONLY),
+                runtime.buffer_from_array(bounds_max, BufferAccess.READ_ONLY),
+                runtime.buffer_from_array(
+                    np.ascontiguousarray(self.tetrahedron_neighbors, dtype=np.int32),
+                    BufferAccess.READ_ONLY,
+                ),
+                clt.uint(self.n_tetrahedra),
+            ]
+            + self._tetrahedron_bvh.get_args(runtime)
+        )
 
-    def locate(
-        self, points: Points, hints: np.ndarray | None = None
-    ) -> LocateResult:
+    def locate(self, points: Points, hints: np.ndarray | None = None) -> LocateResult:
         """Return tetrahedron indices for points, checking hints before fallback."""
         coordinates = np.asarray(points, dtype=np.float64)
         if coordinates.ndim != 2 or coordinates.shape[1:] != (3,):
@@ -708,7 +718,9 @@ class Tetrahedral(BaseDomain):
         for point_id in np.flatnonzero(finite):
             point = coordinates[point_id]
             hint = int(hint_array[point_id])
-            if 0 <= hint < self.n_tetrahedra and self._contains_tetrahedron(hint, point):
+            if 0 <= hint < self.n_tetrahedra and self._contains_tetrahedron(
+                hint, point
+            ):
                 result[point_id] = hint
                 continue
             if 0 <= hint < self.n_tetrahedra:
@@ -722,7 +734,9 @@ class Tetrahedral(BaseDomain):
                 if result[point_id] >= 0:
                     continue
             for tetrahedron in range(self.n_tetrahedra):
-                if tetrahedron != hint and self._contains_tetrahedron(tetrahedron, point):
+                if tetrahedron != hint and self._contains_tetrahedron(
+                    tetrahedron, point
+                ):
                     result[point_id] = tetrahedron
                     break
         return result
@@ -776,9 +790,8 @@ def locate(
         if hint_array.dtype.kind == "u":
             representable = hint_array <= np.iinfo(np.int32).max
         else:
-            representable = (
-                (hint_array >= np.iinfo(np.int32).min)
-                & (hint_array <= np.iinfo(np.int32).max)
+            representable = (hint_array >= np.iinfo(np.int32).min) & (
+                hint_array <= np.iinfo(np.int32).max
             )
         hint_data = np.full(n_points, -1, dtype=np.int32)
         hint_data[representable] = hint_array[representable].astype(np.int32)
@@ -786,7 +799,9 @@ def locate(
         runtime = OpenCLRuntime()
 
     # Create the OpenCL program from the domain source.
-    source = domain.get_source() + """
+    source = (
+        domain.get_source()
+        + """
     __kernel void locate(
         DOMAIN_ARGS,
         __global const float4* points,
@@ -801,7 +816,8 @@ def locate(
         results[gid] = domain_locate(d, points[gid].xyz, hints[gid]);
     }
     """
-    
+    )
+
     # Points are stored in a (n_points, 4) array with the last component set
     # to 0 to match the OpenCL float4 format.
     points_data = np.zeros((n_points, 4), dtype=clt.float)

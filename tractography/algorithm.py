@@ -9,8 +9,9 @@ from scipy.optimize import minimize
 
 from . import utils
 from .local import BaseLocalModel, Orientations
-from .utils import cart2sph
 from .opencl import BufferAccess, OpenCLRuntime
+from .utils import cart2sph
+
 
 class Algorithm(Enum):
     """The available orientation-update algorithms."""
@@ -85,14 +86,18 @@ class Transport(BaseAlgorithm):
         gamma: Drift scaling factor.
     """
 
-    def __init__(self, local_model: BaseLocalModel, step_size: float = 0.001, gamma: float = 1.0):
+    def __init__(
+        self, local_model: BaseLocalModel, step_size: float = 0.001, gamma: float = 1.0
+    ):
         super().__init__(local_model, step_size=step_size)
         _validate_finite_nonnegative("gamma", gamma)
         self.gamma = float(gamma)
 
     def get_source(self) -> str:
         """Return the OpenCL source for the transport orientation update."""
-        return self.local_model.get_source() + """
+        return (
+            self.local_model.get_source()
+            + """
 #include "utils/core.cl"
 
 #define ALGORITHM_ARGS float algorithm_step_size, float algorithm_gamma
@@ -134,6 +139,7 @@ float4 algorithm_update_orientation(
     return exps2(orientation, tangent, 1.0f);
 }
         """
+        )
 
     def get_args(self) -> list[Any]:
         """Return the scalar OpenCL arguments for this algorithm."""
@@ -209,7 +215,9 @@ class Diffusion(BaseAlgorithm):
 
     def get_source(self) -> str:
         """Return the OpenCL source for the diffusion orientation update."""
-        return self.local_model.get_source() + """
+        return (
+            self.local_model.get_source()
+            + """
 #include "utils/core.cl"
 
 #define ALGORITHM_ARGS float algorithm_step_size, float algorithm_gamma, float algorithm_noise_variance
@@ -253,6 +261,7 @@ float4 algorithm_update_orientation(
     return exps2(orientation, tangent, 1.0f);
 }
 """
+        )
 
     def get_args(self) -> list[Any]:
         """Return the scalar OpenCL arguments for this algorithm."""
@@ -288,9 +297,7 @@ float4 algorithm_update_orientation(
             noise = samples[:, :1] * et + samples[:, 1:] * ep
 
         scale_drift = self.gamma * self.step_size
-        scale_noise = np.sqrt(
-            self.noise_variance * self.gamma * self.step_size
-        )
+        scale_noise = np.sqrt(self.noise_variance * self.gamma * self.step_size)
         tangent = scale_drift * drift + scale_noise * noise
         return exps2(orientations, tangent, 1.0)
 
@@ -437,19 +444,17 @@ float4 algorithm_update_orientation(
         cos_angles = 1.0 - random_values[:, :, 0] * (1.0 - cos_max_angle)
         sin_angles = np.sqrt(np.maximum(0.0, 1.0 - cos_angles**2))
         azimuths = 2.0 * np.pi * random_values[:, :, 1]
-        candidates = (
-            cos_angles[:, :, np.newaxis] * unit_orientations[:, np.newaxis, :]
-            + sin_angles[:, :, np.newaxis]
-            * (
-                np.cos(azimuths)[:, :, np.newaxis] * tangent1[:, np.newaxis, :]
-                + np.sin(azimuths)[:, :, np.newaxis] * tangent2[:, np.newaxis, :]
-            )
+        candidates = cos_angles[:, :, np.newaxis] * unit_orientations[
+            :, np.newaxis, :
+        ] + sin_angles[:, :, np.newaxis] * (
+            np.cos(azimuths)[:, :, np.newaxis] * tangent1[:, np.newaxis, :]
+            + np.sin(azimuths)[:, :, np.newaxis] * tangent2[:, np.newaxis, :]
         )
 
         repeated_models = np.repeat(local_models, self.n_samples, axis=0)
-        values = self.local_model.evaluate(
-            repeated_models, candidates.reshape(-1, 3)
-        )[:, 0].reshape(n_orientations, self.n_samples)
+        values = self.local_model.evaluate(repeated_models, candidates.reshape(-1, 3))[
+            :, 0
+        ].reshape(n_orientations, self.n_samples)
         weights = np.where(np.isfinite(values), np.maximum(values, 0.0), 0.0)
         totals = np.sum(weights, axis=1)
         result = unit_orientations.copy()
@@ -518,7 +523,9 @@ class Deterministic(BaseAlgorithm):
 
     def get_source(self) -> str:
         """Return OpenCL source for the deterministic Newton update."""
-        return self.local_model.get_source() + """
+        return (
+            self.local_model.get_source()
+            + """
 #include "utils/core.cl"
 
 #define ALGORITHM_ARGS float algorithm_step_size,uint max_iterations, float tolerance, float max_step_size
@@ -650,6 +657,7 @@ float4 algorithm_update_orientation(
     return orientation;
 }
 """
+        )
 
     def get_args(self) -> list[Any]:
         """Return the scalar OpenCL arguments for this algorithm."""
@@ -662,7 +670,9 @@ float4 algorithm_update_orientation(
 
     def update_orientation(self, local_models: np.ndarray, orientations: Orientations):
         """Maximize each local model with constrained SciPy optimization."""
-        result = np.array(orientations, dtype=np.result_type(orientations, np.float32), copy=True)
+        result = np.array(
+            orientations, dtype=np.result_type(orientations, np.float32), copy=True
+        )
 
         for i, initial_orientation in enumerate(result):
             initial_orientation = np.asarray(initial_orientation, dtype=np.float64)
@@ -672,9 +682,9 @@ float4 algorithm_update_orientation(
             def objective(orientation):
                 norm = np.linalg.norm(orientation)
                 direction = orientation / norm
-                model_value = self.local_model.evaluate(
-                    parameters, direction[None, :]
-                )[0]
+                model_value = self.local_model.evaluate(parameters, direction[None, :])[
+                    0
+                ]
                 phi, theta, _ = cart2sph(*direction)
                 st, ct = np.sin(theta), np.cos(theta)
                 sp, cp = np.sin(phi), np.cos(phi)
@@ -763,7 +773,11 @@ def update_orientation(
         runtime = OpenCLRuntime()
 
     # Verify the local model shape.
-    if local_models.ndim != 2 or local_models.shape[1] != algorithm.local_model.n_parameters or local_models.shape[0] != n_orientations:
+    if (
+        local_models.ndim != 2
+        or local_models.shape[1] != algorithm.local_model.n_parameters
+        or local_models.shape[0] != n_orientations
+    ):
         raise ValueError(
             f"Expected local_models to have shape ({n_orientations}, {algorithm.local_model.n_parameters}), "
             f"but got {local_models.shape}"
@@ -797,7 +811,7 @@ def update_orientation(
     local_models_buffer = runtime.buffer_from_array(
         local_models_data, BufferAccess.READ_ONLY
     )
-    
+
     # Orientations are stored in a (n_points, 4) array with the last component set
     # to 0 to match the OpenCL float4 format.
     orientations_data = np.zeros((n_orientations, 4), dtype=clt.float)

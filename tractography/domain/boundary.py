@@ -6,11 +6,12 @@ import numpy as np
 import pyopencl.cltypes as clt
 from trimesh import Trimesh
 
+from .. import utils
 from ..acceleration import TriangleBVH
 from ..opencl import BufferAccess, OpenCLRuntime
-from .. import utils
 from . import boundary_density as density
 
+__all__ = ["BoundaryMesh", "density", "seed"]
 
 _UINT64_MAX = np.iinfo(np.uint64).max
 
@@ -120,13 +121,14 @@ class BoundaryMesh(Trimesh):
         faces = faces[valid]
         triangle_areas = triangle_areas[valid]
         if len(faces) == 0:
-            raise ValueError("The boundary mesh must contain a non-degenerate triangle.")
+            raise ValueError(
+                "The boundary mesh must contain a non-degenerate triangle."
+            )
 
         density_scale = np.max(density_values)
-        face_density = (
-            np.asarray(density_values[faces], dtype=np.longdouble)
-            / np.longdouble(density_scale)
-        )
+        face_density = np.asarray(
+            density_values[faces], dtype=np.longdouble
+        ) / np.longdouble(density_scale)
         triangle_means = np.mean(face_density, axis=1)
         area_scale = np.max(triangle_areas)
         triangle_masses = (
@@ -171,9 +173,12 @@ class BoundaryMesh(Trimesh):
 
     def get_source(self) -> str:
         """Return OpenCL definitions for boundary sampling and traversal."""
-        return r'''
+        return (
+            r"""
         #include "utils/core.cl"
-        ''' + self._boundary_bvh.get_source() + r'''
+        """
+            + self._boundary_bvh.get_source()
+            + r"""
 
         typedef struct {
             __global const float4* vertices;
@@ -258,7 +263,8 @@ class BoundaryMesh(Trimesh):
                 domain_last_positive_boundary_triangle \
             }; \
             TRIANGLE_BVH_BUILD(boundary_bvh)
-        '''
+        """
+        )
 
     def get_args(self, runtime: OpenCLRuntime) -> list[Any]:
         """Upload boundary buffers in the stable shared kernel order.
@@ -279,7 +285,6 @@ class BoundaryMesh(Trimesh):
             self.boundary_total_mass,
             clt.uint(self.last_positive_boundary_triangle),
         ] + self._boundary_bvh.get_args(runtime)
-
 
 
 def seed(
@@ -324,7 +329,9 @@ def seed(
         runtime = OpenCLRuntime()
 
     rng_seed = utils.rng_uint32(rng)
-    source = boundary.get_source() + r'''
+    source = (
+        boundary.get_source()
+        + r"""
     __kernel void sample_boundary(
         BOUNDARY_ARGS,
         uint rng_seed,
@@ -346,7 +353,8 @@ def seed(
         locations[gid] = (float4)(point, 1.0f);
         orientations[gid] = (float4)(orientation, 0.0f);
     }
-    '''
+    """
+    )
     locations = np.empty((n_seeds, 4), dtype=clt.float)
     orientations = np.empty((n_seeds, 4), dtype=clt.float)
     locations_buffer = runtime.allocate_buffer(locations.nbytes)

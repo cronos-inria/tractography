@@ -1,9 +1,6 @@
 import nibabel as nib
 import numpy as np
 
-import tractography as tg
-
-
 # Some commons tensor shapes.
 _BALL = [
     [5.0, 0, 0],
@@ -34,7 +31,6 @@ def circle(shape=(10, 10, 1), n_coefficients=45, radius=2, width=1):
     affine = np.eye(4)
     affine[:3, 3] = center
 
-    
     for i, j, k in np.ndindex(*shape):
         x, y, z = np.r_[i, j, k] - center
         r = np.sqrt(x * x + y * y)

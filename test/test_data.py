@@ -26,9 +26,7 @@ def _archive_bytes(entries: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-def _mock_download(
-    monkeypatch, content: bytes, *, expected_length: int | None = None
-):
+def _mock_download(monkeypatch, content: bytes, *, expected_length: int | None = None):
     response = _DownloadResponse(content)
     if expected_length is not None:
         response.headers["Content-Length"] = str(expected_length)
@@ -47,9 +45,7 @@ def test_download_preserves_unmarked_user_directory_without_force(
     existing.mkdir()
     user_file = existing / "notes.txt"
     user_file.write_text("keep this file")
-    monkeypatch.setattr(
-        data, "urlopen", lambda *_a, **_k: pytest.fail("downloaded")
-    )
+    monkeypatch.setattr(data, "urlopen", lambda *_a, **_k: pytest.fail("downloaded"))
 
     with pytest.raises(FileExistsError, match="force=True"):
         data.download(tmp_path)

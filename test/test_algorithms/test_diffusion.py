@@ -2,9 +2,8 @@ import nibabel as nib
 import numpy as np
 import pytest
 
-import tractography as tg
-from tractography.opencl import OpenCLRuntime
 import test.data.tensor
+import tractography as tg
 from test.test_algorithms import run_tractogram
 from test.test_algorithms.exact_solutions import (
     u0u3_coefficients,
@@ -18,9 +17,7 @@ class TestExactSolutions:
         epsilon = 0.3
         n_coefficients = 45
         coefficients = u0u3_coefficients(epsilon, n_coefficients)
-        fod_data = np.broadcast_to(
-            coefficients, (1, 1, 1, n_coefficients)
-        ).copy()
+        fod_data = np.broadcast_to(coefficients, (1, 1, 1, n_coefficients)).copy()
         affine = np.diag((1000.0, 1000.0, 1000.0, 1.0))
         affine[:3, 3] = -0.5
         fod = nib.Nifti1Image(fod_data, affine)
@@ -29,9 +26,7 @@ class TestExactSolutions:
         phi_0 = 0.5
         seed_position = np.asarray([10.0, 10.0, 10.0])
         orientation = np.asarray(tg.utils.sph2cart(phi_0, theta_0, 1.0))
-        seeds = np.array(
-            [[*seed_position, 1.0, *orientation, 0.0]], dtype=np.float32
-        )
+        seeds = np.array([[*seed_position, 1.0, *orientation, 0.0]], dtype=np.float32)
 
         step_size = 0.001
         maximum_length = 1.0
@@ -92,8 +87,7 @@ class TestTractogram:
         """Test tractography on the DTI cross dataset"""
 
         # Prepare the data.
-        tensor, wm, _ = test.data.tensor.cross()
-        nii = nib.nifti1.Nifti1Image(tensor, tensor.affine)
+        tensor, _, _ = test.data.tensor.cross()
         # Generate the tractogram.
         tracto = run_tractogram(
             tensor,
@@ -152,10 +146,20 @@ class TestTractogram:
         radius = 2
         fod = test.data.circle(shape=shape, radius=radius)
         affine = np.eye(4)
-        wm = fod[..., 0] > 0
         seeds = np.tile(
             np.array(
-                [[(shape[0] - 1) / 2, (shape[1] - 1) / 2 + radius, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0]],
+                [
+                    [
+                        (shape[0] - 1) / 2,
+                        (shape[1] - 1) / 2 + radius,
+                        0.0,
+                        1.0,
+                        1.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                    ]
+                ],
                 dtype=np.float32,
             ),
             (100, 1),

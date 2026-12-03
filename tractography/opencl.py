@@ -5,16 +5,15 @@ Importing this module does not initialize an OpenCL context. Construct an
 it for operations whose buffers and programs must share a context.
 """
 
+from collections.abc import Mapping, Sequence
 from enum import Enum
 from importlib.resources import as_file, files
 from pathlib import Path
 from string import Template
-from typing import Mapping, Sequence
 
 import numpy as np
 import numpy.typing as npt
 import pyopencl as cl
-
 
 _KERNEL_DIR = files("tractography.resources") / "kernels"
 
@@ -62,16 +61,16 @@ class OpenCLRuntime:
 
         self.context = context
         self.device = (
-            device if device is not None
-            else queue.device if queue is not None
+            device
+            if device is not None
+            else queue.device
+            if queue is not None
             else context.devices[0]
         )
         if queue is not None and queue.device.int_ptr != self.device.int_ptr:
             raise ValueError("queue must use the selected device.")
         self.queue = (
-            queue
-            if queue is not None
-            else cl.CommandQueue(context, device=self.device)
+            queue if queue is not None else cl.CommandQueue(context, device=self.device)
         )
 
     def build_program(
@@ -104,8 +103,7 @@ class OpenCLRuntime:
 
         with as_file(_KERNEL_DIR) as kernel_dir:
             source = "".join(
-                (Path(kernel_dir) / name).read_text(encoding="utf-8")
-                for name in names
+                (Path(kernel_dir) / name).read_text(encoding="utf-8") for name in names
             )
             source = Template(source).substitute(values or {})
             return self.build_program(source, options=options)

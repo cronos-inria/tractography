@@ -99,9 +99,7 @@ class TestCore:
         """Test OpenCL generation of uniform floats"""
 
         # Compile the OpenCL program that implements Boltzmann tractography.
-        program = _build_test_program(
-            self.runtime, "utils/core.cl", _CORE_TEST_KERNELS
-        )
+        program = _build_test_program(self.runtime, "utils/core.cl", _CORE_TEST_KERNELS)
 
         n_values = 1000000
         values = np.zeros((n_values,), dtype=np.float32)
@@ -121,9 +119,7 @@ class TestCore:
         """Test OpenCL generation of uniform integers"""
 
         # Compile the OpenCL program that implements Boltzmann tractography.
-        program = _build_test_program(
-            self.runtime, "utils/core.cl", _CORE_TEST_KERNELS
-        )
+        program = _build_test_program(self.runtime, "utils/core.cl", _CORE_TEST_KERNELS)
 
         n_values = 1000000
         values = np.zeros((n_values,), dtype=np.uint32)

@@ -4,13 +4,12 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-import nibabel as nib
-from nibabel.spatialimages import SpatialImage
 import meshio
+import nibabel as nib
 import numpy as np
+from nibabel.spatialimages import SpatialImage
 
 import tractography as tg
-
 
 _DESCRIPTION = """
 Create a tracking domain from a 3D NIfTI/MGZ image or a VTU tetrahedral mesh.
@@ -45,7 +44,9 @@ def main(
     _validate_paths(input_path, output_path, cell_labels, export_boundary)
     suffix = input_path.suffix.lower()
     if suffix == ".vtu":
-        domain = _load_vtu_domain(input_path, include_labels, seed_boundary, cell_labels)
+        domain = _load_vtu_domain(
+            input_path, include_labels, seed_boundary, cell_labels
+        )
     else:
         if seed_boundary is not None and include_labels is None:
             raise ValueError(
@@ -144,9 +145,7 @@ def _extract_tetrahedron_labels(
     cell_data: dict[str, Any] = mesh.cell_data
     if selected_name is not None:
         if selected_name not in cell_data:
-            raise ValueError(
-                f"VTU cell-data array {selected_name!r} was not found."
-            )
+            raise ValueError(f"VTU cell-data array {selected_name!r} was not found.")
         labels = _labels_from_cell_data(cell_data[selected_name], mesh, tetra_blocks)
         if labels is None:
             raise ValueError(
@@ -185,7 +184,10 @@ def _labels_from_cell_data(
     arrays: list[np.ndarray] = []
     for block_index, tetrahedra in tetra_blocks:
         block_values = np.asarray(values[block_index])
-        if block_values.shape != (len(tetrahedra),) or block_values.dtype.kind not in "iu":
+        if (
+            block_values.shape != (len(tetrahedra),)
+            or block_values.dtype.kind not in "iu"
+        ):
             return None
         if block_values.dtype.kind == "u" and np.any(
             block_values > np.iinfo(np.int64).max

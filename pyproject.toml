@@ -60,6 +60,16 @@ mkdocs = { version = "*", channel = "conda-forge" }
 coverage = { version = "*", channel = "conda-forge" }
 pymdown-extensions = { version = "*", channel = "conda-forge" }
 pytest = { version = "*", channel = "conda-forge" }
+ruff = { version = "*", channel = "conda-forge" }
+pre-commit = { version = "*", channel = "conda-forge" }
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP"]
 
 [tool.pixi.tasks]
 tractography = "tractography"
@@ -68,6 +78,10 @@ test-examples = "pytest -p no:cacheprovider test/integration -v"
 coverage = "PYTHONDONTWRITEBYTECODE=1 COVERAGE_FILE=/tmp/tractography-coverage coverage run -m pytest -p no:cacheprovider test --ignore-glob='*/integration/*' -v && COVERAGE_FILE=/tmp/tractography-coverage coverage report && COVERAGE_FILE=/tmp/tractography-coverage coverage html -d /tmp/tractography-coverage-html"
 doc-build = "mkdocs build --strict --config-file mkdocs.yml"
 doc = "mkdocs gh-deploy --config-file mkdocs.yml --force"
+lint = "ruff check ."
+format = "ruff format ."
+format-check = "ruff format --check ."
+pre-commit-install = "pre-commit install"
 
 [tool.pixi.feature.cpu.dependencies]
 binutils = { version = "*", channel = "conda-forge" }

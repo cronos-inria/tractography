@@ -5,7 +5,6 @@ import numpy as np
 
 import tractography as tg
 
-
 # Some commons tensor shapes.
 _BALL = [
     [5.0, 0, 0],
@@ -118,5 +117,3 @@ def _fit_spherical_harmonics(fod_values, bvectors, n_coefficients):
     shtmtx = np.linalg.pinv(ishtmtx)
     fod = np.tensordot(fod_values, shtmtx, axes=(3, 1))
     return tg.utils.normalize_odf(fod)
-
-

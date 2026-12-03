@@ -7,11 +7,11 @@ from nibabel.freesurfer.mghformat import MGHImage
 from scipy.sparse import csr_matrix
 from scipy.spatial import cKDTree
 
-import tractography as tg
-from tractography.opencl import OpenCLRuntime
 import test
 import test.data
+import tractography as tg
 from test.test_algorithms import make_algorithm
+
 
 class TestTOD:
     """Test the tg.tod function"""
@@ -73,9 +73,7 @@ class TestTOD:
         result_image = nib.Nifti1Image(
             np.zeros((2, 2, 2, 45), dtype=np.float32), np.eye(4)
         )
-        algorithm = tg.algorithm.Transport(
-            tg.local.RealSymmetricSphericalHarmonics(15)
-        )
+        algorithm = tg.algorithm.Transport(tg.local.RealSymmetricSphericalHarmonics(15))
 
         with patch.object(tg.tracking, "tod", return_value=result_image) as run_tod:
             result = tg.tod(
@@ -85,7 +83,6 @@ class TestTOD:
         assert result is result_image
         assert isinstance(run_tod.call_args.args[1], tg.domain.Image)
         np.testing.assert_array_equal(run_tod.call_args.args[1].values, 1)
-
 
 
 class TestTractography:
@@ -137,9 +134,7 @@ class TestTractography:
         field = nib.Nifti1Image(np.ones((1, 1, 1, 45), dtype=np.float32), np.eye(4))
         spatial_domain = MGHImage(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
         seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
-        algorithm = tg.algorithm.Transport(
-            tg.local.RealSymmetricSphericalHarmonics(45)
-        )
+        algorithm = tg.algorithm.Transport(tg.local.RealSymmetricSphericalHarmonics(45))
 
         empty_tractogram = nib.streamlines.Tractogram([])
         with patch.object(
@@ -153,9 +148,7 @@ class TestTractography:
     def test_public_tractogram_rejects_six_column_seed_arrays(self):
         field = nib.Nifti1Image(np.ones((1, 1, 1, 45), dtype=np.float32), np.eye(4))
         seeds = np.array([[0, 0, 0, 0, 3, 4]], dtype=np.float32)
-        algorithm = tg.algorithm.Transport(
-            tg.local.RealSymmetricSphericalHarmonics(45)
-        )
+        algorithm = tg.algorithm.Transport(tg.local.RealSymmetricSphericalHarmonics(45))
 
         with pytest.raises(ValueError, match=r"\(n_seeds, 8\)"):
             tg.tractogram(field, seeds, algorithm=algorithm)
@@ -179,21 +172,20 @@ class TestTractography:
         assert len(streamlines) <= n_seeds
 
 
-
 class TestConnectome:
     """Test the tg.connectome function"""
 
     def test_without_segmentation_preserves_directionality(self):
         fod, _, _ = test.data.cross()
-        n_vertices = len(tg.domain.Image(
-            nib.Nifti1Image(
-                np.any(np.asanyarray(fod.dataobj) != 0, axis=-1).astype(np.uint8),
-                fod.affine,
-            )
-        ).boundary.vertices)
-        directed = csr_matrix(
-            ([1.0], ([0], [1])), shape=(n_vertices, n_vertices)
+        n_vertices = len(
+            tg.domain.Image(
+                nib.Nifti1Image(
+                    np.any(np.asanyarray(fod.dataobj) != 0, axis=-1).astype(np.uint8),
+                    fod.affine,
+                )
+            ).boundary.vertices
         )
+        directed = csr_matrix(([1.0], ([0], [1])), shape=(n_vertices, n_vertices))
 
         with patch.object(tg.tracking, "connectome", return_value=directed):
             matrix, labels = tg.connectome(fod, n_seeds=1)
@@ -227,9 +219,7 @@ class TestConnectome:
             nib.Nifti1Image(np.ones((2, 1, 1), dtype=np.uint8), np.eye(4))
         )
         voxel_indices = np.argwhere(segmentation_data > 0)
-        voxel_centers = nib.affines.apply_affine(
-            segmentation.affine, voxel_indices
-        )
+        voxel_centers = nib.affines.apply_affine(segmentation.affine, voxel_indices)
         nearest = cKDTree(voxel_centers).query(domain.boundary.vertices)[1]
         vertex_labels = segmentation_data[tuple(voxel_indices[nearest].T)]
         first = np.flatnonzero(vertex_labels == 1)[0]
@@ -240,9 +230,7 @@ class TestConnectome:
         )
 
         with patch.object(tg.tracking, "connectome", return_value=directed):
-            matrix, labels = tg.connectome(
-                fod, n_seeds=1, segmentation=segmentation
-            )
+            matrix, labels = tg.connectome(fod, n_seeds=1, segmentation=segmentation)
 
         np.testing.assert_array_equal(labels, [1, 2])
         assert matrix[0, 1] == 1.0

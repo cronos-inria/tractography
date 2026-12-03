@@ -1,9 +1,8 @@
 import numpy as np
-from numpy.typing import NDArray
 import scipy
-from typing import TypeAlias
+from numpy.typing import NDArray
 
-RNGInput: TypeAlias = int | np.random.Generator | None
+type RNGInput = int | np.random.Generator | None
 
 
 def as_rng(rng: RNGInput = None) -> np.random.Generator:
@@ -114,5 +113,3 @@ def normalize_odf(odf: NDArray):
         odf / np.sqrt(4 * np.pi), odf[..., :1], out=normalized, where=odf[..., :1] != 0
     )
     return normalized
-
-

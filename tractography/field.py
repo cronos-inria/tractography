@@ -2,15 +2,16 @@ from abc import ABC, abstractmethod
 from string import Template
 from typing import Any
 
-from nibabel.affines import apply_affine
-from nibabel.spatialimages import SpatialImage
 import numpy as np
 import pyopencl.cltypes as clt
+from nibabel.affines import apply_affine
+from nibabel.spatialimages import SpatialImage
 
 from .domain import Points
 from .opencl import BufferAccess, OpenCLRuntime
 
 type FieldValues = np.ndarray[tuple[int, int], np.dtype[clt.float]]
+
 
 class BaseField(ABC):
     """Abstract interface for a field of local model parameters."""
@@ -27,14 +28,14 @@ class BaseField(ABC):
             - the FIELD_BUILD macro for constructing the field struct.
             - the Field struct defining the field data.
             - the field_evaluate function for evaluating the field at a point.
-        
+
         """
         pass
 
     @abstractmethod
     def get_args(self, runtime: OpenCLRuntime) -> list[Any]:
         """Return the OpenCL kernel arguments for the field.
-        
+
         Args:
             runtime: Runtime for creating domain buffers.
 
@@ -50,9 +51,8 @@ class BaseField(ABC):
 
 
 class Image(BaseField):
-
     def __init__(self, image_data: SpatialImage):
-        
+
         if image_data.ndim != 4:
             raise ValueError("Only 4D images are supported for image fields.")
         super().__init__(image_data.shape[3])
@@ -65,16 +65,16 @@ class Image(BaseField):
         self.dims = np.ascontiguousarray(image_data.shape, dtype=clt.uint)
         affine = image_data.affine
         self.inverse_affine = np.ascontiguousarray(
-            np.linalg.inv(affine if affine is not None else np.eye(4)), 
+            np.linalg.inv(affine if affine is not None else np.eye(4)),
             dtype=clt.float,
         )
 
     def get_source(self) -> str:
         """Return OpenCL source for image field evaluation.
-                
+
         See BaseField.get_source for the required macros and function
         signatures.
-        
+
         """
         return """
         #define FIELD_ARGS __global const float *field_data, const uint4 field_dims, __global const float4* field_inverse_affine
@@ -126,17 +126,13 @@ class Image(BaseField):
     def evaluate(self, points: Points) -> FieldValues:
 
         # Convert all points to homogeneous coordinates.
-        voxel = np.floor(
-            apply_affine(self.inverse_affine, points) + 0.5
-        ).astype(int)
+        voxel = np.floor(apply_affine(self.inverse_affine, points) + 0.5).astype(int)
 
         # Check if the voxel coordinates are within the image bounds.
         x, y, z = voxel[:, :3].T
         width, height, depth, n_parameters = self.values.shape
         in_bounds = (
-            (0 <= x) & (x < width)
-            & (0 <= y) & (y < height)
-            & (0 <= z) & (z < depth)
+            (0 <= x) & (x < width) & (0 <= y) & (y < height) & (0 <= z) & (z < depth)
         )
 
         # Initialize the result array with zeros.

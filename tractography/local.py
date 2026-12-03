@@ -7,8 +7,8 @@ import numpy as np
 import pyopencl.cltypes as clt
 from scipy.special import expit
 
-from .utils import ishtmtx, cart2sph
 from .opencl import BufferAccess, OpenCLRuntime
+from .utils import cart2sph, ishtmtx
 
 type Orientations = np.ndarray[tuple[int, int], Any]
 type LocalModelValues = np.ndarray[tuple[int, int], np.dtype[clt.float]]
@@ -34,7 +34,7 @@ class BaseLocalModel(ABC):
 
         The source must implement ``local_model_evaluate`` and return the
         model value and its derivatives with respect to theta and phi.
-        
+
         IMPORTANT: The derivative with respect to phi must be pre-divided
         by ``sin(theta)``.
         """
@@ -49,10 +49,10 @@ class BaseLocalModel(ABC):
 
     @abstractmethod
     def evaluate(
-            self, 
-            parameters: np.ndarray,
-            orientations: Orientations,
-        ) -> LocalModelValues:
+        self,
+        parameters: np.ndarray,
+        orientations: Orientations,
+    ) -> LocalModelValues:
         """Evaluate the local model at the given orientations.
 
         Args:
@@ -61,8 +61,8 @@ class BaseLocalModel(ABC):
                 (n_orientations, n_parameters).
             orientations: Array of shape (n_orientations, 3) containning the
                 xyz coordinates of the orientations.
-            
-    
+
+
         Returns:
             Model values and orientation derivatives, in a format defined by
             the concrete model.
@@ -72,10 +72,10 @@ class BaseLocalModel(ABC):
 
 class RealSymmetricSphericalHarmonics(BaseLocalModel):
     """Real symmetric spherical-harmonic model with a softplus output.
-    
+
     This is the local model used by MRtrix and Dipy for fiber orientation
     distribution estimation. See https://userdocs.mrtrix.org/en/latest/concepts/spherical_harmonics.html
-    
+
     """
 
     opencl_model = "MODEL_SYMMETRIC_REAL_SPHERICAL_HARMONICS"
@@ -117,16 +117,18 @@ class RealSymmetricSphericalHarmonics(BaseLocalModel):
 
             return result;
         }
-        """).safe_substitute({
-            "N_PARAMETERS": self.n_parameters,
-            "SOFTPLUS_SCALE": SOFTPLUS_SCALE,
-        })
+        """).safe_substitute(
+            {
+                "N_PARAMETERS": self.n_parameters,
+                "SOFTPLUS_SCALE": SOFTPLUS_SCALE,
+            }
+        )
 
     def evaluate(
-            self, 
-            parameters: np.ndarray,
-            orientations: Orientations,
-        ) -> LocalModelValues:
+        self,
+        parameters: np.ndarray,
+        orientations: Orientations,
+    ) -> LocalModelValues:
         """Evaluate the model and orientation derivatives using NumPy.
 
         This implementation serves as a reference. Use the module-level
@@ -147,7 +149,7 @@ class RealSymmetricSphericalHarmonics(BaseLocalModel):
         # Stop early on empty orientations.
         if orientations.shape[0] == 0:
             return np.empty((0, 3), dtype=clt.float)
-        
+
         def softplus(x, k):
             return np.logaddexp(0.0, k * x) / k
 
@@ -173,14 +175,11 @@ class RealSymmetricSphericalHarmonics(BaseLocalModel):
         )
         dtheta = np.einsum("ij,ij->i", mtx_derivatives[0], parameters)
         if np.any(at_pole):
-            
             # Evaluate the finite pole limits from inside the valid polar
             # range, avoiding the coordinate singularity and endpoint
             # derivative ambiguity.
             pole_theta = np.where(np.cos(theta[at_pole]) >= 0, 1e-6, np.pi - 1e-6)
-            _, pole_derivatives = ishtmtx(
-                phi[at_pole], pole_theta, self.n_parameters
-            )
+            _, pole_derivatives = ishtmtx(phi[at_pole], pole_theta, self.n_parameters)
             pole_parameters = parameters[at_pole]
             dtheta[at_pole] = np.einsum(
                 "ij,ij->i", pole_derivatives[0], pole_parameters
@@ -208,7 +207,9 @@ class DiffusionTensorImaging(BaseLocalModel):
 
     def get_source(self) -> str:
         """Return OpenCL source for evaluating the tensor encoding."""
-        return super().get_source() + """
+        return (
+            super().get_source()
+            + """
 #include "utils/core.cl"
 
 ModelValue local_model_evaluate(float* model, float4 orientation) {
@@ -231,6 +232,7 @@ ModelValue local_model_evaluate(float* model, float4 orientation) {
     return result;
 }
 """
+        )
 
     def evaluate(
         self,
@@ -242,7 +244,9 @@ ModelValue local_model_evaluate(float* model, float4 orientation) {
         if n_orientations == 0:
             return np.empty((0, 3), dtype=clt.float)
 
-        tensor = np.zeros((n_orientations, 3, 3), dtype=np.result_type(parameters, orientations))
+        tensor = np.zeros(
+            (n_orientations, 3, 3), dtype=np.result_type(parameters, orientations)
+        )
         tensor[:, 0, 0] = parameters[:, 0]
         tensor[:, 1, 1] = parameters[:, 1]
         tensor[:, 2, 2] = parameters[:, 2]
@@ -285,11 +289,11 @@ def from_shape(shape: Sequence[int]) -> BaseLocalModel:
 
 
 def evaluate(
-        model: BaseLocalModel,
-        parameters: np.ndarray,
-        orientations: Orientations,
-        runtime: OpenCLRuntime | None = None,
-    ) -> LocalModelValues:
+    model: BaseLocalModel,
+    parameters: np.ndarray,
+    orientations: Orientations,
+    runtime: OpenCLRuntime | None = None,
+) -> LocalModelValues:
     """Evaluate a local model at multiple orientations using OpenCL.
 
     Args:
@@ -339,7 +343,7 @@ def evaluate(
     # Create the OpenCL buffer for the model parameters.
     parameters_data = np.ascontiguousarray(parameters, dtype=clt.float)
     model_buffer = runtime.buffer_from_array(parameters_data, BufferAccess.READ_ONLY)
-    
+
     # Orientations are stored as a 2D array of shape (n_orientations, 3).
     orientations_data = np.zeros((n_orientations, 4), dtype=clt.float)
     orientations_data[:, :3] = orientations

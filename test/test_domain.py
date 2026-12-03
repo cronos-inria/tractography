@@ -1,19 +1,21 @@
 from importlib.resources import files
 
-from nibabel.nifti1 import Nifti1Image
 import numpy as np
 import pyopencl as cl
 import pytest
+from nibabel.nifti1 import Nifti1Image
 from trimesh import Trimesh
 
 import tractography as tg
-from tractography.opencl import OpenCLRuntime
 from tractography.domain.boundary import _fixed_point_cumulative_mass
+from tractography.opencl import OpenCLRuntime
 
 
 def _sample_boundary_details(domain, n_samples, seed):
     runtime = OpenCLRuntime()
-    source = domain.get_source() + """
+    source = (
+        domain.get_source()
+        + """
     __kernel void probe_boundary_sampler(
         DOMAIN_ARGS,
         uint rng_seed,
@@ -41,6 +43,7 @@ def _sample_boundary_details(domain, n_samples, seed):
         barycentric_values[gid] = (float4)(barycentric, 0.0f);
     }
     """
+    )
     triangle_ids = np.empty(n_samples, dtype=np.uint32)
     barycentric_values = np.empty((n_samples, 4), dtype=np.float32)
     triangle_buffer = runtime.allocate_buffer(triangle_ids.nbytes)
@@ -57,9 +60,7 @@ def _sample_boundary_details(domain, n_samples, seed):
         barycentric_buffer,
     )
     runtime.copy_from_buffer(triangle_buffer, triangle_ids, is_blocking=True)
-    runtime.copy_from_buffer(
-        barycentric_buffer, barycentric_values, is_blocking=True
-    )
+    runtime.copy_from_buffer(barycentric_buffer, barycentric_values, is_blocking=True)
     return triangle_ids, barycentric_values[:, :3]
 
 
@@ -82,14 +83,14 @@ def test_domain_contains():
     pytest.raises(
         ValueError,
         tg.domain.Image,
-        Nifti1Image(np.zeros((3, 3, 3, 3)), affine=np.eye(4))
+        Nifti1Image(np.zeros((3, 3, 3, 3)), affine=np.eye(4)),
     )
 
 
 def test_image_domain_contains_world_coordinates():
     """Test with a translated image domain in world coordinates."""
 
-     # Some very basic image domain with a translation in world coordinates.
+    # Some very basic image domain with a translation in world coordinates.
     image_data = np.zeros((3, 3, 3))
     image_data[1, 1, 1] = 1
     affine = np.eye(4)
@@ -114,10 +115,7 @@ def test_domain_image_contains_reference_implementation():
     domain = tg.domain.Image(nii)
     points = np.random.rand(50, 3) * 5 - 1  # Some points outside the domain.
 
-    assert np.array_equal(
-        domain.contains(points),
-        tg.domain.contains(domain, points)
-    )
+    assert np.array_equal(domain.contains(points), tg.domain.contains(domain, points))
 
 
 def test_image_domain_builds_oriented_world_space_boundary():
@@ -164,9 +162,7 @@ def test_image_domain_boundary_preserves_cavity_orientation():
     domain = tg.domain.Image(Nifti1Image(image, np.eye(4)))
 
     face_centers = domain.boundary.triangles_center
-    in_cavity = np.all(
-        (face_centers >= 0.5) & (face_centers <= 1.5), axis=1
-    )
+    in_cavity = np.all((face_centers >= 0.5) & (face_centers <= 1.5), axis=1)
     cavity_normals = domain.boundary.face_normals[in_cavity]
     cavity_face_centers = face_centers[in_cavity]
 
@@ -176,20 +172,17 @@ def test_image_domain_boundary_preserves_cavity_orientation():
 
 
 def test_image_domain_boundary_omits_faces_between_occupied_voxels():
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((2, 1, 1), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((2, 1, 1), dtype=np.uint8), np.eye(4)))
 
     assert domain.boundary.is_watertight
     assert len(domain.boundary.vertices) == 12
     assert domain.boundary.n_boundary_triangles == 20
     assert domain.boundary.area == pytest.approx(10.0)
 
+
 def test_image_domain_can_select_labels_and_labels_boundary_from_other_side():
     image = np.array([[[1]], [[2]]], dtype=np.int16)
-    domain = tg.domain.Image(
-        Nifti1Image(image, np.eye(4)), include_labels=[1]
-    )
+    domain = tg.domain.Image(Nifti1Image(image, np.eye(4)), include_labels=[1])
 
     np.testing.assert_array_equal(domain.values[:, 0, 0], [1, 0])
     np.testing.assert_array_equal(domain.locate([[0, 0, 0], [1, 0, 0]]), [0, -1])
@@ -209,16 +202,17 @@ def test_image_domain_can_select_labels_and_labels_boundary_from_other_side():
     with pytest.raises(ValueError, match="require integer values"):
         tg.domain.Image(fractional, include_labels=[1])
 
+
 def test_image_domain_without_include_labels_remains_binary_and_unlabelled():
     image = np.array([[[3]], [[9]]], dtype=np.int16)
     domain = tg.domain.Image(Nifti1Image(image, np.eye(4)))
 
     np.testing.assert_array_equal(domain.values[:, 0, 0], [1, 1])
     assert domain.boundary.labels is None
+
+
 def test_image_domain_contains_uses_half_open_voxel_cells():
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4)))
     points = np.array(
         [[-0.5, 0, 0], [0.49, 0.49, 0.49], [0.5, 0, 0]],
         dtype=np.float32,
@@ -237,9 +231,7 @@ def test_empty_image_domain_is_rejected():
 
 def test_boundary_density_defaults_to_ones_and_preserves_trimesh_api():
     """The boundary remains a Trimesh and density reads cannot mutate state."""
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4)))
 
     assert isinstance(domain.boundary, Trimesh)
     assert len(domain.boundary.vertices) == 8
@@ -275,9 +267,7 @@ def test_boundary_density_defaults_to_ones_and_preserves_trimesh_api():
 )
 def test_boundary_density_setter_validates_values(values, error, message):
     """Invalid density assignments leave the current density unchanged."""
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4)))
     original = domain.boundary.density
 
     with pytest.raises(error, match=message):
@@ -313,9 +303,7 @@ def test_boundary_density_roi_helper_exposes_compatible_namespace():
 
     def test_boundary_density_from_labels_weights_incident_vertices():
         image = np.array([[[1]], [[2]]], dtype=np.int16)
-        domain = tg.domain.Image(
-            Nifti1Image(image, np.eye(4)), include_labels=[1]
-        )
+        domain = tg.domain.Image(Nifti1Image(image, np.eye(4)), include_labels=[1])
         helper = tg.domain.boundary.density.from_labels
 
         weights = helper(domain.boundary, labels=2)
@@ -344,9 +332,7 @@ def test_fixed_point_boundary_cdf_retains_tiny_mass_and_skips_zero_intervals():
     assert last_positive == 2
 
     equal_cdf, _ = _fixed_point_cumulative_mass(np.ones(3, dtype=np.float64))
-    buckets = np.diff(
-        np.concatenate((np.zeros(1, dtype=np.uint64), equal_cdf))
-    )
+    buckets = np.diff(np.concatenate((np.zeros(1, dtype=np.uint64), equal_cdf)))
     assert np.max(buckets) - np.min(buckets) <= 1
 
 
@@ -401,9 +387,7 @@ def test_boundary_sampler_barycentric_coordinates_follow_linear_density():
 
 def test_boundary_seed_samples_interior_points_with_inward_orientations():
     """OpenCL boundary samples return points and inward unit directions."""
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((5, 5, 5), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((5, 5, 5), dtype=np.uint8), np.eye(4)))
 
     seeds = tg.domain.boundary.seed(domain.boundary, 64, rng=123)
     repeated = tg.domain.boundary.seed(
@@ -443,6 +427,7 @@ def test_boundary_seed_validates_count_and_handles_zero(monkeypatch):
 def test_domain_package_exports_and_removes_domain_level_seed():
     """The package preserves domain types without exporting the old seeder."""
     import importlib
+
     import tractography.algorithm as algorithm
     import tractography.domain as domain
     import tractography.field as field
@@ -450,9 +435,7 @@ def test_domain_package_exports_and_removes_domain_level_seed():
     assert tg.algorithm is algorithm
     assert tg.domain is domain
     assert tg.field is field
-    assert tg.domain.boundary is importlib.import_module(
-        "tractography.domain.boundary"
-    )
+    assert tg.domain.boundary is importlib.import_module("tractography.domain.boundary")
     assert tg.domain.BaseDomain
     assert tg.domain.Image
     assert tg.domain.Tetrahedral
@@ -464,13 +447,13 @@ def test_domain_package_exports_and_removes_domain_level_seed():
 
 
 def test_domain_boundary_bvh_finds_segment_triangle_hit():
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4)))
     context = cl.create_some_context(interactive=False)
     queue = cl.CommandQueue(context)
     runtime = OpenCLRuntime(context=context, queue=queue)
-    source = domain.get_source() + """
+    source = (
+        domain.get_source()
+        + """
     __kernel void probe(DOMAIN_ARGS, __global int* result)
     {
         DOMAIN_BUILD(domain)
@@ -487,6 +470,7 @@ def test_domain_boundary_bvh_finds_segment_triangle_hit():
         );
     }
     """
+    )
     result = np.zeros(1, dtype=np.int32)
     buffer = cl.Buffer(context, cl.mem_flags.WRITE_ONLY, size=result.nbytes)
     kernel_dir = files("tractography.resources") / "kernels"
@@ -497,13 +481,13 @@ def test_domain_boundary_bvh_finds_segment_triangle_hit():
 
 
 def test_domain_boundary_bvh_finds_sampled_inward_ray_exit():
-    domain = tg.domain.Image(
-        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
-    )
+    domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4)))
     context = cl.create_some_context(interactive=False)
     queue = cl.CommandQueue(context)
     runtime = OpenCLRuntime(context=context, queue=queue)
-    source = domain.get_source() + """
+    source = (
+        domain.get_source()
+        + """
     __kernel void probe(DOMAIN_ARGS, __global int* results)
     {
         const uint gid = get_global_id(0);
@@ -534,6 +518,7 @@ def test_domain_boundary_bvh_finds_sampled_inward_ray_exit():
         );
     }
     """
+    )
     results = np.zeros(32, dtype=np.int32)
     buffer = cl.Buffer(context, cl.mem_flags.WRITE_ONLY, size=results.nbytes)
     kernel_dir = files("tractography.resources") / "kernels"

@@ -3,12 +3,12 @@ import numpy as np
 import pytest
 import scipy.interpolate as si
 
-import tractography as tg
-from tractography.opencl import BufferAccess, OpenCLRuntime
 import test
 import test.data.tensor
-from test.test_algorithms import run_tractogram
+import tractography as tg
 from test.opencl_helpers import build_test_kernel_program
+from test.test_algorithms import run_tractogram
+from tractography.opencl import BufferAccess, OpenCLRuntime
 
 
 def _wrap(azimuth: float, colatitude: float) -> tuple[float, float]:
@@ -90,14 +90,14 @@ class TestExactSolutions:
             u1, u2, u3 = tg.utils.sph2cart(p0, t0, 1.0)
             U = np.array([u1, u2, u3])
             sol = [U]
-            I = np.eye(3)
+            identity = np.eye(3)
             for _ in range(N - 1):
                 F = 1 + epsilon * U[0] * U[2]
                 # Cartesian gradient of F projected onto the tangent plane of
                 # the sphere at U: (I - U*U^T) * grad_F / F.
                 target_vec = np.array([U[2], 0.0, U[0]])  # grad_F / eps
                 outer_U = np.outer(U, U)
-                dU = np.dot((I - outer_U), target_vec)
+                dU = np.dot((identity - outer_U), target_vec)
                 dU = dU * epsilon / F
                 U = U + dt * dU
                 U /= np.linalg.norm(U)  # re-normalise after Euler step
@@ -142,7 +142,7 @@ class TestExactSolutions:
         # (one-based Euler step) corresponds to u_ref[k].
         n_steps = int(np.floor(1.0 / 0.001))
         u_ref = euler_intrinsic(0.001, theta_0, phi_0, epsilon, n_steps + 1)
-        seed_pos = np.array([10., 10., 10.])
+        seed_pos = np.array([10.0, 10.0, 10.0])
         expected = np.zeros((n_steps + 1, 3))
         expected[0] = seed_pos
         for k in range(1, n_steps + 1):
@@ -190,11 +190,12 @@ class TestTractogram:
 
         # Streamlines should cover the whole cross, but not go outside of it.
         points = np.vstack([s[:-1] for s in tractogram.streamlines])
-        voxels = np.round(nib.affines.apply_affine(np.linalg.inv(fod.affine), points)).astype(int)
+        voxels = np.round(
+            nib.affines.apply_affine(np.linalg.inv(fod.affine), points)
+        ).astype(int)
         mask = np.zeros(wm.shape, dtype=np.uint8)
         mask[*voxels.T] = 1
         np.testing.assert_array_equal(mask, wm.get_fdata().astype(np.uint8))
-        
 
     def test_circle_dti(self):
         """Test tractography on the circle dataset, with DTI data"""
@@ -204,13 +205,12 @@ class TestTractogram:
         seeds = np.array([[19.0, 22.5, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0]])
 
         # Generate the tractogram.
-        tractogram = run_tractogram(
+        run_tractogram(
             fod,
             seeds,
             tg.algorithm.Transport,
             algorithm_options={"gamma": 10.0},
         )
-        streamlines = tractogram.streamlines
 
     def test_circle(self):
         """Test tractography on the circle dataset"""
@@ -224,7 +224,18 @@ class TestTractogram:
         wm = fod.get_fdata()[..., 0] > 0
         wm = nib.nifti1.Nifti1Image(wm.astype(np.uint8), affine)
         seeds = np.array(
-            [[(shape[0] - 1) / 2, (shape[1] - 1) / 2 + radius, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0]],
+            [
+                [
+                    (shape[0] - 1) / 2,
+                    (shape[1] - 1) / 2 + radius,
+                    0.0,
+                    1.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                ]
+            ],
             dtype=np.float32,
         )
 
@@ -294,9 +305,7 @@ class TestTractogram:
             np.int32(len(azimuths)),
         )
         self.runtime.copy_from_buffer(azimuths_buffer, azimuths, is_blocking=True)
-        self.runtime.copy_from_buffer(
-            colatitudes_buffer, colatitudes, is_blocking=True
-        )
+        self.runtime.copy_from_buffer(colatitudes_buffer, colatitudes, is_blocking=True)
         np.testing.assert_array_almost_equal(wa, azimuths)
         np.testing.assert_array_almost_equal(wc, colatitudes)
 

@@ -5,15 +5,16 @@ from pathlib import Path
 from typing import cast
 
 import nibabel as nib
+import numpy as np
 from nibabel.nifti1 import Nifti1Image
 from nibabel.spatialimages import SpatialImage
-import numpy as np
+
 import tractography as tg
 
 
 def main(output_path: Path = Path("iflow-tractogram.tck")) -> Path:
     """Download iflow, track from its FOD image, and save a TCK tractogram."""
-    
+
     # download() caches the archive between runs and returns the directory where
     # the dataset files were extracted, without pCloud's outer iflow folder.
     data_dir = tg.data.download()

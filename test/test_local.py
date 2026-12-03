@@ -67,9 +67,7 @@ def test_local_model_evaluate_per_orientation_parameters():
     phi = np.linspace(0, 2 * np.pi, n_orientations, dtype=np.float32)
     theta = np.linspace(0, np.pi, n_orientations, dtype=np.float32)
     orientations = np.stack(tg.utils.sph2cart(phi, theta, 1.0), axis=-1)
-    parameters = np.random.default_rng(42).normal(
-        size=(n_orientations, n_parameters)
-    )
+    parameters = np.random.default_rng(42).normal(size=(n_orientations, n_parameters))
     model = tg.local.RealSymmetricSphericalHarmonics(n_parameters)
 
     reference = np.stack(
@@ -136,9 +134,7 @@ def test_diffusion_tensor_model_empty_evaluation():
     """Return the standard empty local-model result shape."""
     model = tg.local.DiffusionTensorImaging()
 
-    result = model.evaluate(
-        np.empty((0, model.n_parameters)), np.empty((0, 3))
-    )
+    result = model.evaluate(np.empty((0, model.n_parameters)), np.empty((0, 3)))
 
     assert result.shape == (0, 3)
     assert result.dtype == np.float32

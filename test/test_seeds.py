@@ -1,7 +1,7 @@
-from nibabel.streamlines.tck import TckFile
-from nibabel.streamlines.tractogram import Tractogram
 import numpy as np
 import pytest
+from nibabel.streamlines.tck import TckFile
+from nibabel.streamlines.tractogram import Tractogram
 
 import tractography as tg
 import tractography.cli
@@ -72,9 +72,7 @@ def test_save_and_load_tck_vectorized_round_trip(tmp_path):
     tg.seeds.save(seed_path, seeds)
     loaded = tg.seeds.load(str(seed_path))
 
-    np.testing.assert_allclose(
-        loaded, tg.seeds.validate_seed_array(seeds), atol=2e-6
-    )
+    np.testing.assert_allclose(loaded, tg.seeds.validate_seed_array(seeds), atol=2e-6)
 
 
 def test_load_tck_rejects_zero_tangent(tmp_path):

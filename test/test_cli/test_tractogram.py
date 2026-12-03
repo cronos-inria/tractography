@@ -1,14 +1,14 @@
 from unittest.mock import MagicMock
 
 import nibabel as nib
-from nibabel.streamlines.tractogram import Tractogram
 import numpy as np
+from nibabel.streamlines.tractogram import Tractogram
 from trx.trx_file_memmap import load as load_trx
 
-import tractography as tg
-import tractography.cli.tractogram
-import tractography.cli
 import test.data
+import tractography as tg
+import tractography.cli
+import tractography.cli.tractogram
 
 
 class TestTractogram:
@@ -32,7 +32,9 @@ class TestTractogram:
 
         tractogram_path = tmp_path / "cross-streamlines.tck"
         tg.cli.tractogram.main(
-            fod_path, tractogram_path, seeds_path=seeds_path,
+            fod_path,
+            tractogram_path,
+            seeds_path=seeds_path,
             batch_size=1000,
         )
 
@@ -48,7 +50,8 @@ def test_main_delegates_to_public_tractogram(monkeypatch, tmp_path):
     algorithm = object()
     result = Tractogram([], affine_to_rasmm=np.eye(4))
     monkeypatch.setattr(
-        tg.cli.tractogram.nib.loadsave, "load",
+        tg.cli.tractogram.nib.loadsave,
+        "load",
         MagicMock(side_effect=[field, domain]),
     )
     monkeypatch.setattr(tg.seeds, "load", MagicMock(return_value=seeds))
@@ -97,11 +100,21 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
 
     args = tractography.cli.parse_arguments(
         [
-            "tractogram", str(field_path), str(output_path), "--seeds",
+            "tractogram",
+            str(field_path),
+            str(output_path),
+            "--seeds",
             str(seeds_path),
-            "--domain", str(domain_path), "--save-at", "0.5",
-            "--maximum-streamline-length", "25",
-            "--minimum-streamline-length", "1.5", "--batch-size", "17",
+            "--domain",
+            str(domain_path),
+            "--save-at",
+            "0.5",
+            "--maximum-streamline-length",
+            "25",
+            "--minimum-streamline-length",
+            "1.5",
+            "--batch-size",
+            "17",
         ]
     )
     tractography.cli.main(args)
@@ -135,8 +148,11 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
 
     seed_count = tractography.cli.parse_arguments(
         [
-            "tractogram", str(field_path), str(output_path),
-            "--number-of-seeds", "250",
+            "tractogram",
+            str(field_path),
+            str(output_path),
+            "--number-of-seeds",
+            "250",
         ]
     )
     assert seed_count.n_seeds == 250
@@ -222,9 +238,7 @@ def test_main_reuses_trx_components_for_boundary_seeds_and_tracking(
     field = nib.Nifti1Image(np.ones((2, 2, 2, 45), dtype=np.float32), np.eye(4))
     domain = MagicMock()
     algorithm = object()
-    components = tg.cli.tractogram._TrackingComponents(
-        algorithm, domain, object()
-    )
+    components = tg.cli.tractogram._TrackingComponents(algorithm, domain, object())
     seeds = np.zeros((3, 8), dtype=np.float32)
     monkeypatch.setattr(tg.cli.tractogram.nib.loadsave, "load", lambda _path: field)
     monkeypatch.setattr(
@@ -251,12 +265,8 @@ def test_main_reuses_trx_components_for_boundary_seeds_and_tracking(
 
 def test_trx_output_is_written_incrementally(monkeypatch, tmp_path):
     fod = nib.Nifti1Image(np.zeros((2, 2, 2, 1), dtype=np.float32), np.eye(4))
-    seeds = np.array(
-        [[i, 0, 0, 1, 1, 0, 0, 0] for i in range(3)], dtype=np.float32
-    )
-    components = tg.cli.tractogram._TrackingComponents(
-        object(), object(), object()
-    )
+    seeds = np.array([[i, 0, 0, 1, 1, 0, 0, 0] for i in range(3)], dtype=np.float32)
+    components = tg.cli.tractogram._TrackingComponents(object(), object(), object())
     batch_sizes = []
 
     def fake_track(_algorithm, _domain, _field, batch, **kwargs):
