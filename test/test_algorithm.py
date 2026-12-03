@@ -40,6 +40,62 @@ def test_algorithm_rejects_invalid_step_size(step_size):
         tg.algorithm.Transport(model, step_size=step_size)
 
 
+@pytest.mark.parametrize("gamma", [-1.0, np.nan, np.inf, -np.inf])
+def test_transport_rejects_invalid_gamma(gamma):
+    """Reject negative and non-finite drift scaling at construction."""
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+
+    with pytest.raises(ValueError, match="gamma must be finite and non-negative"):
+        tg.algorithm.Transport(model, gamma=gamma)
+
+
+@pytest.mark.parametrize("gamma", [-1.0, np.nan, np.inf, -np.inf])
+def test_diffusion_rejects_invalid_gamma(gamma):
+    """Reject negative and non-finite drift scaling at construction."""
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+
+    with pytest.raises(ValueError, match="gamma must be finite and non-negative"):
+        tg.algorithm.Diffusion(model, gamma=gamma)
+
+
+@pytest.mark.parametrize("noise_variance", [-1.0, np.nan, np.inf, -np.inf])
+def test_diffusion_rejects_invalid_noise_variance(noise_variance):
+    """Reject negative and non-finite noise variance at construction."""
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+
+    with pytest.raises(
+        ValueError, match="noise_variance must be finite and non-negative"
+    ):
+        tg.algorithm.Diffusion(model, noise_variance=noise_variance)
+
+
+@pytest.mark.parametrize("max_iterations", [-1, 1.5, True, np.bool_(False)])
+def test_deterministic_rejects_invalid_max_iterations(max_iterations):
+    """Require a non-negative integer iteration limit."""
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+
+    with pytest.raises(ValueError, match="max_iterations must be a non-negative integer"):
+        tg.algorithm.Deterministic(model, max_iterations=max_iterations)
+
+
+@pytest.mark.parametrize("tolerance", [0.0, -1.0, np.nan, np.inf, -np.inf])
+def test_deterministic_rejects_invalid_tolerance(tolerance):
+    """Require a finite, positive optimizer tolerance."""
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+
+    with pytest.raises(ValueError, match="tolerance must be finite and positive"):
+        tg.algorithm.Deterministic(model, tolerance=tolerance)
+
+
+@pytest.mark.parametrize("max_step_size", [0.0, -1.0, np.nan, np.inf, -np.inf])
+def test_deterministic_rejects_invalid_max_step_size(max_step_size):
+    """Require a finite, positive OpenCL angular step cap."""
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+
+    with pytest.raises(ValueError, match="max_step_size must be finite and positive"):
+        tg.algorithm.Deterministic(model, max_step_size=max_step_size)
+
+
 def test_transport_update_orientation():
     """Test basic orientation update."""
 

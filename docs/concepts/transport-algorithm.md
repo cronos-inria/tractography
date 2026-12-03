@@ -31,7 +31,8 @@ updated_opencl = tg.algorithm.update_orientation(
 
 `step_size` scales the orientation step and defaults to `0.01`.
 `gamma` scales the drift and defaults to `1.0`.
-Both values are used directly as multipliers, and the implementation does not validate their ranges.
+`step_size` must be finite and positive.
+`gamma` must be finite and non-negative.
 
 ## Update rule
 
