@@ -227,13 +227,15 @@ def tod(
     runtime: OpenCLRuntime | None = None,
     *,
     rng: RNGInput = None,
+    normalize: bool = True,
 ) -> Nifti1Image:
     """Estimate a track orientation distribution (TOD) as SH coefficients.
 
     Seeds are sampled uniformly over the domain boundary and directed inward.
     Each track contributes the real, symmetric SH representation of its
     orientation at every integration step. The output grid and affine are
-    taken from ``image``. Each nonempty voxel is normalized to unit integral.
+    taken from ``image``. By default, each nonempty voxel is normalized to
+    unit integral.
 
     Args:
         algorithm: Orientation-update algorithm and local model.
@@ -246,10 +248,13 @@ def tod(
             coordinate units used by the domain and field. Limits this track
             to ``floor(maximum_streamline_length / algorithm.step_size)`` steps.
         runtime: Optional runtime to reuse. One is created when omitted.
+        normalize: Whether to normalize each nonempty voxel to unit integral.
 
     Returns:
-        A NIfTI image with shape ``image.shape + (45,)`` containing normalized
-        real, symmetric SH coefficients for the track orientation distribution.
+        A NIfTI image with shape ``image.shape + (45,)`` containing real,
+        symmetric SH coefficients for the track orientation distribution.
+        Coefficients are normalized per voxel when ``normalize`` is true and
+        otherwise retain their accumulated values.
 
     Raises:
         ValueError: If the model and field are incompatible, seed count or
@@ -281,7 +286,8 @@ def tod(
     if n_seeds == 0 or n_steps == 0:
         header = image.header.copy()
         header.set_data_dtype(np.float32)
-        return Nifti1Image(normalize_odf(raw_tod), affine, header=header)
+        output = normalize_odf(raw_tod) if normalize else raw_tod
+        return Nifti1Image(output, affine, header=header)
 
     if runtime is None:
         runtime = OpenCLRuntime()
@@ -424,7 +430,8 @@ def tod(
 
     header = image.header.copy()
     header.set_data_dtype(np.float32)
-    return Nifti1Image(normalize_odf(raw_tod), affine, header=header)
+    output = normalize_odf(raw_tod) if normalize else raw_tod
+    return Nifti1Image(output, affine, header=header)
 
 
 def connectome(

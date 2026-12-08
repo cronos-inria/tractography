@@ -252,6 +252,7 @@ def tod(
     maximum_streamline_length: float = 300.0,
     runtime: OpenCLRuntime | None = None,
     rng: utils.RNGInput = None,
+    normalize: bool = True,
 ) -> Nifti1Image:
     """Estimate a track-orientation distribution (TOD) from a field.
 
@@ -262,7 +263,8 @@ def tod(
     ``domain`` (uniform by default). When no domain is supplied, nonzero
     image-field voxels define it. The TOD is accumulated on the field's image
     grid. For a custom field, an image-backed domain is required to define the
-    output grid.
+    output grid. Each nonempty voxel is normalized to unit integral by default.
+    Set ``normalize=False`` to retain the accumulated SH coefficients.
 
     Args:
         field: A supported 4D NIfTI image or a prepared spatial field.
@@ -277,6 +279,7 @@ def tod(
             steps.
         runtime: Optional OpenCL runtime to reuse. One is created when omitted.
         rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
+        normalize: Whether to normalize each nonempty voxel to unit integral.
 
     Returns:
         A NIfTI image with 45 real, symmetric spherical-harmonic TOD
@@ -398,6 +401,7 @@ def tod(
         maximum_streamline_length=maximum_streamline_length,
         runtime=runtime,
         rng=rng,
+        normalize=normalize,
     )
 
 

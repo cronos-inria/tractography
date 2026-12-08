@@ -233,6 +233,7 @@ def test_tod_accumulates_boundary_seeded_track_orientations():
         description,
         n_seeds=16,
         maximum_streamline_length=0.3,
+        rng=1234,
     )
 
     assert result.shape == (1, 1, 1, 45)
@@ -241,6 +242,25 @@ def test_tod_accumulates_boundary_seeded_track_orientations():
     np.testing.assert_allclose(
         result.get_fdata()[0, 0, 0, 0], 1.0 / np.sqrt(4.0 * np.pi), atol=1e-6
     )
+
+    raw_result = tg.tracking.tod(
+        algorithm,
+        domain,
+        field,
+        description,
+        n_seeds=16,
+        maximum_streamline_length=0.3,
+        rng=1234,
+        normalize=False,
+    )
+
+    assert raw_result.shape == result.shape
+    assert raw_result.get_data_dtype() == result.get_data_dtype()
+    np.testing.assert_array_equal(raw_result.affine, result.affine)
+    raw_coefficients = raw_result.get_fdata()[..., 0]
+    populated = raw_coefficients != 0
+    assert np.any(populated)
+    assert np.all(raw_coefficients[populated] > 1.0 / np.sqrt(4.0 * np.pi))
 
 
 def test_tod_zero_seeds_returns_empty_image_without_opencl():
@@ -252,10 +272,13 @@ def test_tod_zero_seeds_returns_empty_image_without_opencl():
     )
     algorithm = tg.algorithm.Transport(tg.local.RealSymmetricSphericalHarmonics(1))
 
-    result = tg.tracking.tod(algorithm, domain, field, description, n_seeds=0)
+    for normalize in (True, False):
+        result = tg.tracking.tod(
+            algorithm, domain, field, description, n_seeds=0, normalize=normalize
+        )
 
-    assert result.shape == (2, 1, 1, 45)
-    np.testing.assert_array_equal(result.get_fdata(), 0.0)
+        assert result.shape == (2, 1, 1, 45)
+        np.testing.assert_array_equal(result.get_fdata(), 0.0)
 
 
 def test_connectome_returns_piecewise_linear_boundary_matrix():
