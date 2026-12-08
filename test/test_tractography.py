@@ -77,12 +77,17 @@ class TestTOD:
 
         with patch.object(tg.tracking, "tod", return_value=result_image) as run_tod:
             result = tg.tod(
-                CustomField(), domain=spatial_domain, algorithm=algorithm, n_seeds=1
+                CustomField(),
+                domain=spatial_domain,
+                algorithm=algorithm,
+                n_seeds=1,
+                normalize=False,
             )
 
         assert result is result_image
         assert isinstance(run_tod.call_args.args[1], tg.domain.Image)
         np.testing.assert_array_equal(run_tod.call_args.args[1].values, 1)
+        assert run_tod.call_args.kwargs["normalize"] is False
 
 
 class TestTractography:

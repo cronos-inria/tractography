@@ -28,8 +28,9 @@ def main(
     algorithm: tg.algorithm.Algorithm = cli_utils.DEFAULT_ALGORITHM,
     maximum_streamline_length: float = _MAXIMUM_STREAMLINE_LENGTH,
     rng: int | None = None,
+    unnormalized: bool = False,
 ) -> None:
-    """Load file inputs, call :func:`tractography.tod`, and save its result."""
+    """Load inputs, generate TOD, and save it, optionally without normalization."""
     field = cast(Nifti1Image, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
     tracking_algorithm = (
@@ -43,6 +44,7 @@ def main(
         domain,
         tracking_algorithm,
         maximum_streamline_length=maximum_streamline_length,
+        normalize=not unnormalized,
         **({} if rng is None else {"rng": rng}),
     )
     nib.loadsave.save(result, tod_path)
@@ -63,6 +65,11 @@ def add_parser(subparsers):
         type=float,
         default=_MAXIMUM_STREAMLINE_LENGTH,
         help="maximum propagation distance per track",
+    )
+    parser.add_argument(
+        "--unnormalized",
+        action="store_true",
+        help="write raw accumulated TOD coefficients without per-voxel normalization",
     )
     parser.set_defaults(func=main)
     return parser
