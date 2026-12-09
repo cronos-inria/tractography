@@ -253,6 +253,7 @@ def tod(
     runtime: OpenCLRuntime | None = None,
     rng: utils.RNGInput = None,
     normalize: bool = True,
+    symmetric: bool = True,
 ) -> Nifti1Image:
     """Estimate a track-orientation distribution (TOD) from a field.
 
@@ -265,6 +266,10 @@ def tod(
     grid. For a custom field, an image-backed domain is required to define the
     output grid. Each nonempty voxel is normalized to unit integral by default.
     Set ``normalize=False`` to retain the accumulated SH coefficients.
+    By default, output contains 45 symmetric real SH coefficients through
+    degree 8. Set ``symmetric=False`` to output 81 real coefficients for all
+    degrees 0 through 8. This option changes TOD output only and does not
+    change the tracking field's local-model interpretation.
 
     Args:
         field: A supported 4D NIfTI image or a prepared spatial field.
@@ -280,10 +285,13 @@ def tod(
         runtime: Optional OpenCL runtime to reuse. One is created when omitted.
         rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
         normalize: Whether to normalize each nonempty voxel to unit integral.
+        symmetric: Whether to use the 45-coefficient symmetric basis. When
+            false, output includes all degrees 0 through 8.
 
     Returns:
         A NIfTI image with 45 real, symmetric spherical-harmonic TOD
-        coefficients per voxel.
+        coefficients per voxel by default, or 81 real coefficients when
+        ``symmetric`` is false.
 
     Raises:
         TypeError: If the field, domain, or algorithm has an unsupported type.
@@ -382,9 +390,10 @@ def tod(
         # Read directly from the proxy without populating the float64 cache.
         if not np.any(np.asanyarray(domain.dataobj) != 0):
             output_header = image_grid.header.copy()
-            output_header.set_data_shape(tuple(grid_shape) + (45,))
+            n_coefficients = 45 if symmetric else 81
+            output_header.set_data_shape(tuple(grid_shape) + (n_coefficients,))
             return Nifti1Image(
-                np.zeros(tuple(grid_shape) + (45,), dtype=np.float32),
+                np.zeros(tuple(grid_shape) + (n_coefficients,), dtype=np.float32),
                 grid_affine,
                 header=output_header,
             )
@@ -402,6 +411,7 @@ def tod(
         runtime=runtime,
         rng=rng,
         normalize=normalize,
+        symmetric=symmetric,
     )
 
 

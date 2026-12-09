@@ -29,8 +29,9 @@ def main(
     maximum_streamline_length: float = _MAXIMUM_STREAMLINE_LENGTH,
     rng: int | None = None,
     unnormalized: bool = False,
+    symmetric: bool = True,
 ) -> None:
-    """Load inputs, generate TOD, and save it, optionally without normalization."""
+    """Generate and save TOD with the selected layout and normalization."""
     field = cast(Nifti1Image, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
     tracking_algorithm = (
@@ -45,6 +46,7 @@ def main(
         tracking_algorithm,
         maximum_streamline_length=maximum_streamline_length,
         normalize=not unnormalized,
+        symmetric=symmetric,
         **({} if rng is None else {"rng": rng}),
     )
     nib.loadsave.save(result, tod_path)
@@ -70,6 +72,12 @@ def add_parser(subparsers):
         "--unnormalized",
         action="store_true",
         help="write raw accumulated TOD coefficients without per-voxel normalization",
+    )
+    parser.add_argument(
+        "--asymmetric",
+        dest="symmetric",
+        action="store_false",
+        help="write all real spherical-harmonic degrees 0 through 8 (81 coefficients)",
     )
     parser.set_defaults(func=main)
     return parser

@@ -4,6 +4,62 @@
 #include "utils/core.cl"
 
 /**
+ * Evaluate all real spherical harmonics through degree eight in degree-major order.
+ */
+void evaluate_full_sphere_sh(float phi, float theta, float ylm[81]) {
+	const float pi = 3.14159265358979323846f;
+	float associated[9][9];
+	float factorial[17];
+	float st, ct;
+	st = sincos(theta, &ct);
+
+	for (int l = 0; l <= 8; ++l) {
+		for (int m = 0; m <= 8; ++m) {
+			associated[l][m] = 0.0f;
+		}
+	}
+	associated[0][0] = 1.0f;
+	for (int m = 1; m <= 8; ++m) {
+		associated[m][m] = -(2.0f * m - 1.0f) * st * associated[m - 1][m - 1];
+	}
+	for (int m = 0; m <= 8; ++m) {
+		if (m < 8) {
+			associated[m + 1][m] = (2.0f * m + 1.0f) * ct * associated[m][m];
+		}
+		for (int l = m + 2; l <= 8; ++l) {
+			associated[l][m] = (
+				(2.0f * l - 1.0f) * ct * associated[l - 1][m]
+				- (l + m - 1.0f) * associated[l - 2][m]
+			) / (l - m);
+		}
+	}
+
+	factorial[0] = 1.0f;
+	for (int i = 1; i <= 16; ++i) {
+		factorial[i] = i * factorial[i - 1];
+	}
+
+	for (int l = 0; l <= 8; ++l) {
+		for (int m = 0; m <= l; ++m) {
+			float sine, cosine;
+			sine = sincos(m * phi, &cosine);
+			const float normalization = sqrt(
+				(2.0f * l + 1.0f) / (4.0f * pi)
+				* factorial[l - m] / factorial[l + m]
+			);
+			const int degree_base = l * l + l;
+			const float scale = (m == 0) ? 1.0f : 1.4142135623730951f;
+			if (m == 0) {
+				ylm[degree_base] = normalization * associated[l][0];
+			} else {
+				ylm[degree_base - m] = scale * normalization * associated[l][m] * sine;
+				ylm[degree_base + m] = scale * normalization * associated[l][m] * cosine;
+			}
+		}
+	}
+}
+
+/**
  * EVALUATE_SH
  * Evaluate the spherical harmonics Ylm(phi, theta) and their derivatives at specific angles.
 **/

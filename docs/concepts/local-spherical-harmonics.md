@@ -2,6 +2,7 @@
 
 `tg.local.RealSymmetricSphericalHarmonics` evaluates a real symmetric spherical-harmonic representation of a fiber orientation distribution (FOD).
 It is the 45-coefficient, `lmax=8` model used by the tracking kernels and follows the real spherical-harmonic convention used by MRtrix and DIPY.
+This symmetric representation remains the tracking input/local-model format when the TOD output option `symmetric=False` is selected.
 For the general interface and supported tracking coefficient layouts, see [Local Models](local-models.md).
 
 ## Evaluate a model

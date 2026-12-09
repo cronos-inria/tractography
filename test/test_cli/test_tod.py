@@ -33,6 +33,7 @@ def test_main_loads_files_and_delegates_to_public_tod(monkeypatch, tmp_path):
         maximum_streamline_length=12.0,
         rng=37,
         unnormalized=True,
+        symmetric=False,
     )
 
     assert load.call_args_list[0].args == (field_path,)
@@ -45,6 +46,7 @@ def test_main_loads_files_and_delegates_to_public_tod(monkeypatch, tmp_path):
         algorithm,
         maximum_streamline_length=12.0,
         normalize=False,
+        symmetric=False,
         rng=37,
     )
     save.assert_called_once_with(result, output_path)
@@ -70,6 +72,7 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
             "--rng",
             "42",
             "--unnormalized",
+            "--asymmetric",
         ]
     )
     tractography.cli.main(args)
@@ -82,6 +85,7 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
         maximum_streamline_length=25.0,
         rng=42,
         unnormalized=True,
+        symmetric=False,
     )
 
     defaults = tractography.cli.parse_arguments(
@@ -91,3 +95,4 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
     assert defaults.domain_path is None
     assert defaults.maximum_streamline_length == 300.0
     assert defaults.unnormalized is False
+    assert defaults.symmetric is True

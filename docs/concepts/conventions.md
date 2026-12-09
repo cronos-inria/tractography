@@ -13,6 +13,9 @@ Orientation vectors are Cartesian directions with three components. Tracking alg
 - A seed array has shape `(n_seeds, 8)`. Each row stores a homogeneous position `(x, y, z, 1)` followed by a homogeneous direction `(dx, dy, dz, 0)`.
 - A six-coefficient tensor uses the order `Dxx`, `Dyy`, `Dzz`, `Dxy`, `Dxz`, `Dyz`.
 - The documented spherical-harmonic tracking model uses 45 coefficients for a real symmetric basis through even degree `lmax=8`.
+- TOD output uses that same 45-coefficient symmetric basis by default; `symmetric=False` instead writes 81 real coefficients for every degree from 0 through 8.
+- Spherical-harmonic TOD coefficients are degree-major, with orders `m=-l` through `m=l` within each degree; negative orders use `sqrt(2) * imag(Y_l^|m|)`, zero order uses `real(Y_l^0)`, and positive orders use `sqrt(2) * real(Y_l^m)`.
+- Asymmetric TOD output does not change the supported tracking input fields or local-model interpretation.
 - A local-model evaluation returns value, polar-angle derivative, and azimuth derivative divided by `sin(theta)` in three columns.
 
 See [Local Models](local-models.md), [Diffusion Tensor Imaging](diffusion-tensor-imaging.md), and [Real Symmetric Spherical Harmonics](local-spherical-harmonics.md) for details.
