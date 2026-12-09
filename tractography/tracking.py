@@ -228,14 +228,16 @@ def tod(
     *,
     rng: RNGInput = None,
     normalize: bool = True,
+    symmetric: bool = True,
 ) -> Nifti1Image:
     """Estimate a track orientation distribution (TOD) as SH coefficients.
 
     Seeds are sampled uniformly over the domain boundary and directed inward.
-    Each track contributes the real, symmetric SH representation of its
-    orientation at every integration step. The output grid and affine are
-    taken from ``image``. By default, each nonempty voxel is normalized to
-    unit integral.
+    Each track contributes a real SH representation of its orientation at
+    every integration step. By default, this is the symmetric degree-8 basis
+    with 45 coefficients. Set ``symmetric=False`` to include all degrees 0
+    through 8 with 81 coefficients. The output grid and affine are taken from
+    ``image``. By default, each nonempty voxel is normalized to unit integral.
 
     Args:
         algorithm: Orientation-update algorithm and local model.
@@ -249,12 +251,16 @@ def tod(
             to ``floor(maximum_streamline_length / algorithm.step_size)`` steps.
         runtime: Optional runtime to reuse. One is created when omitted.
         normalize: Whether to normalize each nonempty voxel to unit integral.
+        symmetric: Whether to use the 45-coefficient symmetric basis. When
+            false, output includes all degrees 0 through 8.
 
     Returns:
-        A NIfTI image with shape ``image.shape + (45,)`` containing real,
-        symmetric SH coefficients for the track orientation distribution.
-        Coefficients are normalized per voxel when ``normalize`` is true and
-        otherwise retain their accumulated values.
+        A NIfTI image with shape ``image.shape + (45,)`` by default or
+        ``image.shape + (81,)`` when ``symmetric`` is false. The default
+        contains real symmetric SH coefficients; asymmetric output contains
+        all real coefficients through degree 8. Coefficients are normalized
+        per voxel when ``normalize`` is true and otherwise retain accumulated
+        values.
 
     Raises:
         ValueError: If the model and field are incompatible, seed count or
@@ -280,7 +286,8 @@ def tod(
     output_shape = tuple(int(size) for size in image.shape)
     affine = image.affine if image.affine is not None else np.eye(4)
     inverse_affine = np.linalg.inv(affine).astype(clt.float)
-    raw_tod = np.zeros(output_shape + (45,), dtype=np.float32)
+    n_coefficients = 45 if symmetric else 81
+    raw_tod = np.zeros(output_shape + (n_coefficients,), dtype=np.float32)
 
     n_steps = _maximum_tracking_steps(algorithm.step_size, maximum_streamline_length)
     if n_seeds == 0 or n_steps == 0:
@@ -328,10 +335,9 @@ def tod(
         );
         float4 orientation = (float4)(initial_orientation, 0.0f);
         float local_model[$N_PARAMETERS];
-        float ylm[45];
-        float ylm_dp[45];
-        float ylm_dt[45];
-        float voxel_coefficients[45] = {0.0f};
+        float ylm[$N_COEFFICIENTS];
+        $DERIVATIVE_DECLARATIONS
+        float voxel_coefficients[$N_COEFFICIENTS] = {0.0f};
         int3 previous_index = (int3)(-1, -1, -1);
         int domain_hint = -1;
 
@@ -352,26 +358,26 @@ def tod(
                 index.y >= 0 && index.y < output_dims.y &&
                 index.z >= 0 && index.z < output_dims.z) {
                 const float2 angles = cart2sph((float4)(orientation.xyz, 0.0f));
-                evaluate_sh(angles.x, angles.y, ylm, ylm_dp, ylm_dt);
+                $EVALUATE_SH
                 if (index.x == previous_index.x &&
                     index.y == previous_index.y &&
                     index.z == previous_index.z) {
-                    for (uint i = 0; i < 45; ++i) {
+                    for (uint i = 0; i < $N_COEFFICIENTS; ++i) {
                         voxel_coefficients[i] += ylm[i];
                     }
                 } else {
                     if (previous_index.x >= 0) {
                         const size_t previous_base =
                             (((size_t)previous_index.x * output_dims.y + previous_index.y)
-                                * output_dims.z + previous_index.z) * 45;
-                        for (uint i = 0; i < 45; ++i) {
+                                * output_dims.z + previous_index.z) * $N_COEFFICIENTS;
+                        for (uint i = 0; i < $N_COEFFICIENTS; ++i) {
                             atomic_add_global_float(
                                 coefficients + previous_base + i,
                                 voxel_coefficients[i]
                             );
                         }
                     }
-                    for (uint i = 0; i < 45; ++i) {
+                    for (uint i = 0; i < $N_COEFFICIENTS; ++i) {
                         voxel_coefficients[i] = ylm[i];
                     }
                     previous_index = index;
@@ -379,8 +385,8 @@ def tod(
             } else if (previous_index.x >= 0) {
                 const size_t previous_base =
                     (((size_t)previous_index.x * output_dims.y + previous_index.y)
-                        * output_dims.z + previous_index.z) * 45;
-                for (uint i = 0; i < 45; ++i) {
+                        * output_dims.z + previous_index.z) * $N_COEFFICIENTS;
+                for (uint i = 0; i < $N_COEFFICIENTS; ++i) {
                     atomic_add_global_float(
                         coefficients + previous_base + i,
                         voxel_coefficients[i]
@@ -396,8 +402,8 @@ def tod(
         if (previous_index.x >= 0) {
             const size_t base =
                 (((size_t)previous_index.x * output_dims.y + previous_index.y)
-                    * output_dims.z + previous_index.z) * 45;
-            for (uint i = 0; i < 45; ++i) {
+                    * output_dims.z + previous_index.z) * $N_COEFFICIENTS;
+            for (uint i = 0; i < $N_COEFFICIENTS; ++i) {
                 atomic_add_global_float(coefficients + base + i, voxel_coefficients[i]);
             }
         }
@@ -406,6 +412,17 @@ def tod(
         {
             "N_PARAMETERS": field.n_parameters,
             "N_STEPS": n_steps,
+            "N_COEFFICIENTS": n_coefficients,
+            "DERIVATIVE_DECLARATIONS": (
+                "float ylm_dp[45];\n        float ylm_dt[45];"
+                if symmetric
+                else ""
+            ),
+            "EVALUATE_SH": (
+                "evaluate_full_sphere_sh(angles.x, angles.y, ylm);"
+                if not symmetric
+                else "evaluate_sh(angles.x, angles.y, ylm, ylm_dp, ylm_dt);"
+            ),
         }
     )
 

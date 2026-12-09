@@ -281,6 +281,61 @@ def test_tod_zero_seeds_returns_empty_image_without_opencl():
         np.testing.assert_array_equal(result.get_fdata(), 0.0)
 
 
+def test_tod_asymmetric_shape_normalization_and_empty_paths():
+    """Asymmetric output has 81 coefficients in populated and empty cases."""
+    description = Nifti1Image(np.zeros((1, 1, 1), dtype=np.float32), np.eye(4))
+    domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4)))
+    field_data = np.zeros((1, 1, 1, 15), dtype=np.float32)
+    field_data[..., 0] = 1.0
+    field = tg.field.Image(Nifti1Image(field_data, np.eye(4)))
+    algorithm = tg.algorithm.Transport(
+        tg.local.RealSymmetricSphericalHarmonics(15), step_size=0.1, gamma=0.0
+    )
+
+    normalized = tg.tracking.tod(
+        algorithm,
+        domain,
+        field,
+        description,
+        n_seeds=16,
+        maximum_streamline_length=0.3,
+        rng=1234,
+        symmetric=False,
+    )
+    assert normalized.shape == (1, 1, 1, 81)
+    assert normalized.get_data_dtype() == np.dtype(np.float32)
+    np.testing.assert_allclose(
+        normalized.get_fdata()[0, 0, 0, 0], 1.0 / np.sqrt(4.0 * np.pi), atol=1e-6
+    )
+
+    raw = tg.tracking.tod(
+        algorithm,
+        domain,
+        field,
+        description,
+        n_seeds=16,
+        maximum_streamline_length=0.3,
+        rng=1234,
+        normalize=False,
+        symmetric=False,
+    )
+    assert raw.shape == normalized.shape
+    assert np.any(raw.get_fdata()[..., 1:] != 0.0)
+
+    for n_seeds, maximum_length in ((0, 0.3), (2, 0.0)):
+        empty = tg.tracking.tod(
+            algorithm,
+            domain,
+            field,
+            description,
+            n_seeds=n_seeds,
+            maximum_streamline_length=maximum_length,
+            symmetric=False,
+        )
+        assert empty.shape == (1, 1, 1, 81)
+        np.testing.assert_array_equal(empty.get_fdata(), 0.0)
+
+
 def test_connectome_returns_piecewise_linear_boundary_matrix():
     """The kernel deposits barycentric endpoint weights into a directed CSR."""
     domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4)))

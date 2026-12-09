@@ -56,6 +56,21 @@ The Python function returns an in-memory tractogram.
 The CLI can write `.trx` output incrementally in configured seed batches, without collecting the entire tractogram in RAM.
 The tracking CLI accepts `--rng INTEGER` to make generated boundary seeds and stochastic algorithm updates reproducible.
 
+## Generate a track-orientation distribution
+
+Use `tg.tod` to accumulate track orientations as real spherical-harmonic coefficients on an image grid.
+By default, each voxel stores the existing 45-coefficient symmetric basis through degree 8.
+Set `symmetric=False` to store all degrees 0 through 8 in 81 coefficients, including odd-degree terms that distinguish opposite directions.
+The output order is degree-major, with `m=-l` through `m=l` within each degree and the real-basis signs described in [Conventions](../concepts/conventions.md#array-layouts).
+The asymmetric output option changes only TOD output and does not change tracking field interpretation or the supported local models.
+Per-voxel normalization remains enabled by default and can be disabled with `normalize=False`.
+
+```python
+tod = tg.tod(fod, n_seeds=100_000, symmetric=False)
+```
+
+The CLI supports the same output layout with `--asymmetric` and retains normalized output unless `--unnormalized` is supplied.
+
 ## Low-level tracking function
 
 `tractography.tracking.tractogram` is a lower-level OpenCL function for combining a `BaseAlgorithm`, `BaseDomain`, `BaseField`, and seed array directly.

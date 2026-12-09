@@ -88,6 +88,18 @@ class TestTOD:
         assert isinstance(run_tod.call_args.args[1], tg.domain.Image)
         np.testing.assert_array_equal(run_tod.call_args.args[1].values, 1)
         assert run_tod.call_args.kwargs["normalize"] is False
+        assert run_tod.call_args.kwargs["symmetric"] is True
+
+    def test_tod_asymmetric_empty_domain_has_81_coefficients(self):
+        """The public empty-domain shortcut preserves the requested layout."""
+        field_data = np.ones((2, 2, 2, 45), dtype=np.float32)
+        field = nib.Nifti1Image(field_data, np.eye(4))
+        empty_domain = nib.Nifti1Image(np.zeros((2, 2, 2), dtype=np.uint8), np.eye(4))
+
+        result = tg.tod(field, domain=empty_domain, n_seeds=10, symmetric=False)
+
+        assert result.shape == (2, 2, 2, 81)
+        np.testing.assert_array_equal(result.get_fdata(), 0.0)
 
 
 class TestTractography:
