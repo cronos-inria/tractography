@@ -6,18 +6,16 @@ For the built-in orientation updaters, see [Transport](../concepts/transport-alg
 
 ## Interface
 
-A concrete subclass initializes the base class with a `tg.local.BaseLocalModel` and implements three methods:
+A concrete subclass initializes the base class with a `tg.local.BaseLocalModel` and implements two methods:
 
 - `get_source()` returns OpenCL source for the algorithm-specific orientation update.
 - `get_args()` returns the scalar OpenCL arguments, in the order expected by the source.
-- `update_orientation(local_models, orientations)` provides a NumPy implementation for the same update.
 - `get_rng_seed()` provides a host seed for device-side per-work-item random-state initialization. Stateless algorithms may use the default implementation.
 
 The `local_models` array contains one row of model parameters per orientation and has shape `(n_orientations, local_model.n_parameters)`.
 The `orientations` array has shape `(n_orientations, 3)`, with Cartesian directions in each row.
-The method returns updated directions with the same shape.
-Both NumPy and OpenCL implementations must return finite, unit-length directions for valid inputs.
-The tracking kernels assume this contract and do not check updated directions for finiteness or length.
+The OpenCL update returns updated directions with the same shape.
+The tracking kernels assume valid finite, unit-length directions and do not check updated directions for finiteness or length.
 
 ## Implementing a subclass
 
@@ -33,6 +31,6 @@ The generated kernels append a `uint` RNG seed and initialize a private state fo
 The update function receives a pointer to one row of local-model parameters.
 The associated model source must provide the `ModelValue` type and `local_model_evaluate` function, as described in [Local Models](../concepts/local-models.md).
 
-The class-level NumPy method and the module-level `tg.algorithm.update_orientation(algorithm, local_models, orientations)` function should implement equivalent updates.
-The module-level function executes the OpenCL implementation, validates the local-model array shape, and returns an empty `(0, 3)` float32 array without starting OpenCL when no orientations are supplied.
+The module-level `tg.algorithm.update_orientation(algorithm, local_models, orientations)` function executes the OpenCL implementation, validates the local-model array shape, and returns an empty `(0, 3)` float32 array without starting OpenCL when no orientations are supplied.
 The function creates an OpenCL runtime for non-empty inputs when one is not supplied. Pass `runtime=` to reuse an existing `tg.opencl.OpenCLRuntime`.
+CPU reference implementations used to test the built-in algorithms live in `test.test_src.algorithm_reference` and are not part of the production API.

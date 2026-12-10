@@ -25,9 +25,6 @@ local_models = np.zeros((1, model.n_parameters), dtype=np.float32)
 local_models[0, 0] = 1.0
 orientations = np.array([[0.0, 0.0, 1.0]], dtype=np.float32)
 
-# NumPy implementation.
-updated = algorithm.update_orientation(local_models, orientations)
-
 # OpenCL implementation. Requires a working OpenCL runtime.
 updated_opencl = tg.algorithm.update_orientation(
     algorithm, local_models, orientations
@@ -36,9 +33,9 @@ updated_opencl = tg.algorithm.update_orientation(
 
 `step_size`, `gamma`, and `noise_variance` default to `0.001`, `1.0`, and `0.1`, respectively.
 `rng` accepts an integer seed, a `numpy.random.Generator`, or `None`.
-The NumPy implementation uses a NumPy random generator, while the OpenCL implementation derives one MWC64X state per work item on the device from a seed drawn by the algorithm instance.
-A supplied RNG makes newly constructed instances reproducible when they make the same sequence of calls on the same backend.
-NumPy and OpenCL use different random-number generators, so their sampled updates are not expected to match exactly.
+The algorithm instance uses the supplied RNG to draw host seeds for OpenCL work-item random states.
+Newly constructed instances with the same seed are reproducible when they make the same sequence of calls.
+The CPU test reference uses a separate NumPy random stream, so its sampled updates are not expected to match the OpenCL results exactly.
 
 ## Update rule
 
@@ -62,5 +59,5 @@ where $\Delta t$ is `step_size` and $\sigma^2$ is `noise_variance`.
 `gamma` and `noise_variance` must be finite and non-negative.
 When `noise_variance` is zero, the implementation omits the random draws and uses a zero noise term.
 
-The `update_orientation` methods expect `local_models` with shape `(n_orientations, model.n_parameters)` and `orientations` with shape `(n_orientations, 3)`.
+`tg.algorithm.update_orientation` expects `local_models` with shape `(n_orientations, model.n_parameters)` and `orientations` with shape `(n_orientations, 3)`.
 For tracking, each OpenCL work item initializes a private random state for its streamline and reuses it through that streamline's updates.

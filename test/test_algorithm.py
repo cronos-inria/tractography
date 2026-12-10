@@ -3,6 +3,8 @@ import pytest
 from nibabel.nifti1 import Nifti1Image
 
 import tractography as tg
+from test.test_src.algorithm_reference import exps2
+from test.test_src.algorithm_reference import update_orientation as reference_update
 from test.test_src.field_reference import evaluate_image
 
 
@@ -114,7 +116,7 @@ def test_transport_update_orientation():
     orientations = np.zeros((1, 3))
     orientations[:, -1] = 1
     local_models = evaluate_image(field, points)
-    reference_orientations = algorithm.update_orientation(local_models, orientations)
+    reference_orientations = reference_update(algorithm, local_models, orientations)
     updated_orientations = tg.algorithm.update_orientation(
         algorithm, local_models, orientations
     )
@@ -133,7 +135,7 @@ def test_transport_update_orientation_matches_analytic_step():
     model = tg.local.RealSymmetricSphericalHarmonics(parameters.shape[1])
     algorithm = tg.algorithm.Transport(model, step_size=step_size, gamma=gamma)
 
-    numpy_result = algorithm.update_orientation(parameters, orientation)
+    numpy_result = reference_update(algorithm, parameters, orientation)
     opencl_result = tg.algorithm.update_orientation(algorithm, parameters, orientation)
     expected = _expected_quadratic_update(
         orientation[0], baseline, epsilon, step_size, gamma
@@ -159,7 +161,7 @@ def test_transport_update_orientation_batches_distinct_models():
     model = tg.local.RealSymmetricSphericalHarmonics(local_models.shape[1])
     algorithm = tg.algorithm.Transport(model, step_size=step_size, gamma=gamma)
 
-    numpy_result = algorithm.update_orientation(local_models, orientations)
+    numpy_result = reference_update(algorithm, local_models, orientations)
     opencl_result = tg.algorithm.update_orientation(
         algorithm, local_models, orientations
     )
@@ -192,7 +194,7 @@ def test_exps2_zero_and_tangent_steps():
     orientations = np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]])
     tangents = np.array([[0.0, 0.0, 0.0], [0.0, 0.3, 0.0]])
 
-    result = tg.algorithm.exps2(orientations, tangents, 1.0)
+    result = exps2(orientations, tangents, 1.0)
 
     np.testing.assert_allclose(result[0], orientations[0])
     np.testing.assert_allclose(result[1], [np.cos(0.3), np.sin(0.3), 0.0], atol=1e-7)
@@ -210,8 +212,8 @@ def test_transport_update_orientation_at_and_near_poles():
     model = tg.local.RealSymmetricSphericalHarmonics(parameters.shape[1])
     algorithm = tg.algorithm.Transport(model, step_size=0.01)
 
-    result = algorithm.update_orientation(
-        np.repeat(parameters, len(orientations), axis=0), orientations
+    result = reference_update(
+        algorithm, np.repeat(parameters, len(orientations), axis=0), orientations
     )
 
     assert np.all(np.isfinite(result))
@@ -226,7 +228,7 @@ def test_deterministic_update_orientation_finds_local_maximum():
     model = tg.local.RealSymmetricSphericalHarmonics(parameters.shape[1])
     algorithm = tg.algorithm.Deterministic(model)
 
-    numpy_result = algorithm.update_orientation(parameters, orientation)
+    numpy_result = reference_update(algorithm, parameters, orientation)
     opencl_result = tg.algorithm.update_orientation(algorithm, parameters, orientation)
     initial_value = model.evaluate(parameters, orientation)[0, 0]
     maximum_value = model.evaluate(parameters, numpy_result)[0, 0]
@@ -297,8 +299,8 @@ def test_probabilistic_update_samples_density_within_cap():
         max_angle=max_angle,
         rng=np.random.default_rng(1234),
     )
-    numpy_result = numpy_algorithm.update_orientation(parameters, orientations)
-    numpy_repeat_result = numpy_repeat.update_orientation(parameters, orientations)
+    numpy_result = reference_update(numpy_algorithm, parameters, orientations)
+    numpy_repeat_result = reference_update(numpy_repeat, parameters, orientations)
 
     opencl_algorithm = tg.algorithm.Probabilistic(
         model, n_samples=128, max_angle=max_angle, rng=5678
