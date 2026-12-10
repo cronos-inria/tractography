@@ -30,7 +30,7 @@ field = tg.field.Image(image)
 ## Evaluate the field
 
 Input points are mapped from world coordinates to voxel coordinates using the inverse image affine.
-The nearest voxel is selected by rounding each coordinate to the nearest integer, with halfway values rounded to even.
+The nearest voxel is selected by rounding each coordinate to the nearest integer, with exact halfway values assigned to the higher-index voxel.
 Points outside the image bounds return a zero vector.
 The result has shape `(n_points, n_parameters)`.
 

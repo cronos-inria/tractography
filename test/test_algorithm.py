@@ -3,6 +3,7 @@ import pytest
 from nibabel.nifti1 import Nifti1Image
 
 import tractography as tg
+from test.test_src.field_reference import evaluate_image
 
 
 def _quadratic_fod_coefficients(baseline, epsilon, n_coefficients=15):
@@ -112,7 +113,7 @@ def test_transport_update_orientation():
     points = np.zeros((1, 3))
     orientations = np.zeros((1, 3))
     orientations[:, -1] = 1
-    local_models = field.evaluate(points)
+    local_models = evaluate_image(field, points)
     reference_orientations = algorithm.update_orientation(local_models, orientations)
     updated_orientations = tg.algorithm.update_orientation(
         algorithm, local_models, orientations

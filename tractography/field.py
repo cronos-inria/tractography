@@ -4,7 +4,6 @@ from typing import Any
 
 import numpy as np
 import pyopencl.cltypes as clt
-from nibabel.affines import apply_affine
 from nibabel.spatialimages import SpatialImage
 
 from .domain import Points
@@ -42,11 +41,6 @@ class BaseField(ABC):
         Returns:
             Arguments to pass to the field's OpenCL kernel.
         """
-        pass
-
-    @abstractmethod
-    def evaluate(self, points: Points) -> Any:
-        """Evaluate the field at the given points."""
         pass
 
 
@@ -122,23 +116,6 @@ class Image(BaseField):
             self.dims,
             runtime.buffer_from_array(self.inverse_affine, BufferAccess.READ_ONLY),
         ]
-
-    def evaluate(self, points: Points) -> FieldValues:
-
-        # Convert all points to homogeneous coordinates.
-        voxel = np.floor(apply_affine(self.inverse_affine, points) + 0.5).astype(int)
-
-        # Check if the voxel coordinates are within the image bounds.
-        x, y, z = voxel[:, :3].T
-        width, height, depth, n_parameters = self.values.shape
-        in_bounds = (
-            (0 <= x) & (x < width) & (0 <= y) & (y < height) & (0 <= z) & (z < depth)
-        )
-
-        # Initialize the result array with zeros.
-        result = np.zeros((points.shape[0], n_parameters), dtype=clt.float)
-        result[in_bounds, :] = self.values[*voxel[in_bounds].T]
-        return result
 
 
 def evaluate(
