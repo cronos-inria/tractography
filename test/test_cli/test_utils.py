@@ -11,7 +11,6 @@ from tractography.cli.utils import (
     DEFAULT_ALGORITHM,
     add_algorithm_argument,
     load_domain,
-    make_tracking_algorithm,
 )
 
 
@@ -35,12 +34,10 @@ def test_add_algorithm_argument_uses_shared_default_and_choices():
         (tg.algorithm.Algorithm.PROBABILISTIC, tg.algorithm.Probabilistic),
     ],
 )
-def test_make_tracking_algorithm_infers_model_and_constructs_type(
-    algorithm, algorithm_type
-):
+def test_algorithm_from_image_infers_model_and_constructs_type(algorithm, algorithm_type):
     field = MGHImage(np.zeros((1, 1, 1, 6), dtype=np.float32), np.eye(4))
 
-    result = make_tracking_algorithm(field, algorithm)
+    result = tg.algorithm.from_image(field, algorithm)
 
     assert isinstance(result, algorithm_type)
     assert isinstance(result.local_model, tg.local.DiffusionTensorImaging)

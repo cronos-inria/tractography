@@ -5,10 +5,13 @@ from typing import Any
 
 import numpy as np
 import pyopencl.cltypes as clt
+from nibabel.spatialimages import SpatialImage
+from scipy.optimize import minimize
 
 from . import utils
-from .local import BaseLocalModel, Orientations
+from .local import BaseLocalModel, Orientations, from_shape
 from .opencl import BufferAccess, OpenCLRuntime
+from .utils import cart2sph
 
 
 class Algorithm(Enum):
@@ -534,6 +537,126 @@ float4 algorithm_update_orientation(
             clt.float(self.max_step_size),
         ]
 
+    def update_orientation(self, local_models: np.ndarray, orientations: Orientations):
+        """Maximize each local model with constrained SciPy optimization."""
+        result = np.array(
+            orientations, dtype=np.result_type(orientations, np.float32), copy=True
+        )
+
+        for i, initial_orientation in enumerate(result):
+            initial_orientation = np.asarray(initial_orientation, dtype=np.float64)
+            initial_orientation /= np.linalg.norm(initial_orientation)
+            parameters = local_models[i : i + 1]
+
+            def objective(orientation):
+                norm = np.linalg.norm(orientation)
+                direction = orientation / norm
+                model_value = self.local_model.evaluate(parameters, direction[None, :])[
+                    0
+                ]
+                phi, theta, _ = cart2sph(*direction)
+                st, ct = np.sin(theta), np.cos(theta)
+                sp, cp = np.sin(phi), np.cos(phi)
+                e1 = np.array([ct * cp, ct * sp, -st])
+                e2 = np.array([-sp, cp, 0.0])
+
+                # dphi already contains the 1/sin(theta) gradient factor.
+                gradient = model_value[1] * e1 + model_value[2] * e2
+
+                # Account for the normalization used to map solver vectors
+                # onto the sphere when returning the Euclidean Jacobian.
+                gradient = (gradient - direction * np.dot(direction, gradient)) / norm
+                return -model_value[0], -gradient
+
+            if self.max_iterations <= 0:
+                result[i] = initial_orientation
+                continue
+
+            optimization = minimize(
+                objective,
+                initial_orientation,
+                method="SLSQP",
+                jac=True,
+                constraints={
+                    "type": "eq",
+                    "fun": lambda orientation: np.dot(orientation, orientation) - 1.0,
+                    "jac": lambda orientation: 2.0 * orientation,
+                },
+                options={
+                    "ftol": self.tolerance,
+                    "maxiter": self.max_iterations,
+                },
+            )
+            result[i] = optimization.x / np.linalg.norm(optimization.x)
+        return result
+
+
+_ALGORITHM_CLASSES: dict[Algorithm, type[BaseAlgorithm]] = {
+    Algorithm.TRANSPORT: Transport,
+    Algorithm.DETERMINISTIC: Deterministic,
+    Algorithm.DIFFUSION: Diffusion,
+    Algorithm.PROBABILISTIC: Probabilistic,
+}
+
+
+def from_image(
+    image: SpatialImage,
+    algorithm_type: Algorithm = Algorithm.TRANSPORT,
+    rng: utils.RNGInput = None,
+) -> BaseAlgorithm:
+    """Construct an orientation algorithm using a spatial image's shape.
+
+    The image shape determines the local model, and ``algorithm_type`` selects
+    the concrete implementation. ``rng`` is passed to the stochastic
+    algorithms and ignored by deterministic algorithms.
+
+    Args:
+        image: Spatial image containing local-model coefficients.
+        algorithm_type: Algorithm enum value to construct.
+        rng: Optional seed or NumPy generator for stochastic algorithms.
+
+    Returns:
+        An algorithm configured with a local model inferred from ``image``.
+
+    Raises:
+        TypeError: If ``image`` is not a NiBabel spatial image.
+        ValueError: If ``algorithm_type`` is not supported or the image shape
+            does not describe a supported local model.
+    """
+    if not isinstance(image, SpatialImage):
+        raise TypeError("image must be a NiBabel SpatialImage.")
+    try:
+        algorithm_class = _ALGORITHM_CLASSES[algorithm_type]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"Unsupported algorithm: {algorithm_type}") from exc
+
+    local_model = from_shape(image.shape)
+    if algorithm_type == Algorithm.DIFFUSION:
+        return Diffusion(local_model, rng=rng)
+    if algorithm_type == Algorithm.PROBABILISTIC:
+        return Probabilistic(local_model, rng=rng)
+    return algorithm_class(local_model)
+
+
+def exps2(p: np.ndarray, x: np.ndarray, t: float) -> np.ndarray:
+    """Apply the spherical exponential map to a batch of points.
+
+    Assumes ``p`` contains unit vectors and ``x`` contains tangent vectors
+    at those points.
+
+    Args:
+        p: Points on the sphere with shape ``(n_points, 3)``.
+        x: Tangent vectors with shape ``(n_points, 3)``.
+        t: Step multiplier.
+
+    Returns:
+        Updated points with shape ``(n_points, 3)``.
+    """
+    n = np.linalg.norm(x, axis=1)
+    c = np.cos(t * n)
+    s = np.sin(t * n)
+    scaled_sine = np.divide(s, n, out=np.zeros_like(n), where=n != 0)
+    return c[:, np.newaxis] * p + x * scaled_sine[:, np.newaxis]
 
 def update_orientation(
     algorithm: BaseAlgorithm,

@@ -56,8 +56,8 @@ def test_main_delegates_to_public_tractogram(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(tg.seeds, "load", MagicMock(return_value=seeds))
     monkeypatch.setattr(
-        tg.cli.tractogram.cli_utils,
-        "make_tracking_algorithm",
+        tg.cli.tractogram.tg.algorithm,
+        "from_image",
         MagicMock(return_value=algorithm),
     )
     run_tractogram = MagicMock(return_value=result)
@@ -172,8 +172,8 @@ def test_main_passes_requested_seed_count_to_public_tractogram(monkeypatch, tmp_
     monkeypatch.setattr(tg.cli.tractogram.nib.loadsave, "load", lambda _path: field)
     monkeypatch.setattr(tg.cli.tractogram.cli_utils, "load_domain", lambda _path: None)
     monkeypatch.setattr(
-        tg.cli.tractogram.cli_utils,
-        "make_tracking_algorithm",
+        tg.cli.tractogram.tg.algorithm,
+        "from_image",
         lambda *_args: algorithm,
     )
     run_tractogram = MagicMock()
@@ -205,8 +205,8 @@ def test_main_uses_default_boundary_seed_count(monkeypatch, tmp_path):
     monkeypatch.setattr(tg.cli.tractogram.nib.loadsave, "load", lambda _path: field)
     monkeypatch.setattr(tg.cli.tractogram.cli_utils, "load_domain", lambda _path: None)
     monkeypatch.setattr(
-        tg.cli.tractogram.cli_utils,
-        "make_tracking_algorithm",
+        tg.cli.tractogram.tg.algorithm,
+        "from_image",
         lambda *_args: algorithm,
     )
     run_tractogram = MagicMock()
@@ -245,8 +245,8 @@ def test_main_reuses_trx_components_for_boundary_seeds_and_tracking(
         tg.cli.tractogram.cli_utils, "load_domain", lambda _path: domain
     )
     monkeypatch.setattr(
-        tg.cli.tractogram.cli_utils,
-        "make_tracking_algorithm",
+        tg.cli.tractogram.tg.algorithm,
+        "from_image",
         lambda *_args: algorithm,
     )
     build_components = MagicMock(return_value=components)

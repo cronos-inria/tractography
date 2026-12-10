@@ -27,7 +27,7 @@ def test_main_loads_images_delegates_and_saves_labels(monkeypatch, tmp_path):
     )
     make_algorithm = MagicMock(return_value=algorithm)
     monkeypatch.setattr(
-        cli_connectome.cli_utils, "make_tracking_algorithm", make_algorithm
+        cli_connectome.tg.algorithm, "from_image", make_algorithm
     )
     run_connectome = MagicMock(return_value=(matrix, labels))
     monkeypatch.setattr(cli_connectome.tg, "connectome", run_connectome)
@@ -74,8 +74,8 @@ def test_main_saves_unspecified_segmentation_as_sparse_matrix(monkeypatch, tmp_p
         cli_connectome.nib.loadsave, "load", MagicMock(return_value=field)
     )
     monkeypatch.setattr(
-        cli_connectome.cli_utils,
-        "make_tracking_algorithm",
+        cli_connectome.tg.algorithm,
+        "from_image",
         MagicMock(return_value=object()),
     )
     monkeypatch.setattr(
