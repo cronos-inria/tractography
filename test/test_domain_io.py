@@ -5,6 +5,7 @@ import pytest
 from nibabel.nifti1 import Nifti1Image
 
 import tractography as tg
+from test.test_src.domain_reference import locate_image, locate_tetrahedral
 
 
 def _two_tetrahedra():
@@ -48,7 +49,9 @@ def test_image_domain_hdf5_round_trip_preserves_locator_and_boundary(tmp_path):
     np.testing.assert_array_equal(loaded.boundary.labels, domain.boundary.labels)
     np.testing.assert_array_equal(loaded.boundary.density, domain.boundary.density)
     points = np.array([[8.0, -1.0, 7.5], [6.0, -1.0, 7.5], [0.0, 0.0, 0.0]])
-    np.testing.assert_array_equal(loaded.locate(points), domain.locate(points))
+    np.testing.assert_array_equal(
+        locate_image(loaded, points), locate_image(domain, points)
+    )
 
 
 def test_tetrahedral_domain_hdf5_round_trip_preserves_selection_and_boundary(tmp_path):
@@ -80,9 +83,12 @@ def test_tetrahedral_domain_hdf5_round_trip_preserves_selection_and_boundary(tmp
     np.testing.assert_array_equal(loaded.boundary.labels, domain.boundary.labels)
     np.testing.assert_array_equal(loaded.boundary.density, domain.boundary.density)
     probes = np.array([[0.1, 0.1, 0.1], [0.1, 0.1, -0.1], [2.0, 2.0, 2.0]])
-    np.testing.assert_array_equal(loaded.locate(probes), domain.locate(probes))
     np.testing.assert_array_equal(
-        loaded.locate(probes, [0, 0, 0]), domain.locate(probes, [0, 0, 0])
+        locate_tetrahedral(loaded, probes), locate_tetrahedral(domain, probes)
+    )
+    np.testing.assert_array_equal(
+        locate_tetrahedral(loaded, probes, [0, 0, 0]),
+        locate_tetrahedral(domain, probes, [0, 0, 0]),
     )
 
 
@@ -115,8 +121,7 @@ def test_domain_hdf5_rejects_bad_format_and_schema(tmp_path):
 
 def test_domain_hdf5_save_rejects_custom_domains(tmp_path):
     class CustomDomain(tg.domain.BaseDomain):
-        def locate(self, points, hints=None):
-            return np.full(len(points), -1, dtype=np.int32)
+        pass
 
     custom = CustomDomain(
         tg.domain.Image(Nifti1Image(np.ones((1, 1, 1)), np.eye(4))).boundary

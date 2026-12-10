@@ -7,6 +7,8 @@ from nibabel.nifti1 import Nifti1Image
 from trimesh import Trimesh
 
 import tractography as tg
+from test.test_src.domain_reference import contains as reference_contains
+from test.test_src.domain_reference import locate_image
 from tractography.domain.boundary import _fixed_point_cumulative_mass
 from tractography.opencl import OpenCLRuntime
 
@@ -100,7 +102,9 @@ def test_image_domain_contains_world_coordinates():
     points = np.array([[11, 21, 31], [10, 20, 30]], dtype=np.float32)
     expected = np.array([True, False])
 
-    assert np.array_equal(domain.contains(points), expected)
+    assert np.array_equal(
+        reference_contains(domain, points, locator=locate_image), expected
+    )
     assert np.array_equal(tg.domain.contains(domain, points), expected)
 
 
@@ -115,7 +119,10 @@ def test_domain_image_contains_reference_implementation():
     domain = tg.domain.Image(nii)
     points = np.random.rand(50, 3) * 5 - 1  # Some points outside the domain.
 
-    assert np.array_equal(domain.contains(points), tg.domain.contains(domain, points))
+    assert np.array_equal(
+        reference_contains(domain, points, locator=locate_image),
+        tg.domain.contains(domain, points),
+    )
 
 
 def test_image_domain_builds_oriented_world_space_boundary():
@@ -185,7 +192,7 @@ def test_image_domain_can_select_labels_and_labels_boundary_from_other_side():
     domain = tg.domain.Image(Nifti1Image(image, np.eye(4)), include_labels=[1])
 
     np.testing.assert_array_equal(domain.values[:, 0, 0], [1, 0])
-    np.testing.assert_array_equal(domain.locate([[0, 0, 0], [1, 0, 0]]), [0, -1])
+    np.testing.assert_array_equal(locate_image(domain, [[0, 0, 0], [1, 0, 0]]), [0, -1])
     face_centers = domain.boundary.triangles_center
     interface = np.isclose(face_centers[:, 0], 0.5)
     assert np.count_nonzero(interface) == 2
@@ -219,7 +226,9 @@ def test_image_domain_contains_uses_half_open_voxel_cells():
     )
 
     expected = np.array([True, True, False])
-    np.testing.assert_array_equal(domain.contains(points), expected)
+    np.testing.assert_array_equal(
+        reference_contains(domain, points, locator=locate_image), expected
+    )
     np.testing.assert_array_equal(tg.domain.contains(domain, points), expected)
 
 
@@ -401,7 +410,7 @@ def test_boundary_seed_samples_interior_points_with_inward_orientations():
     np.testing.assert_array_equal(seeds[:, 7], 0.0)
     locations = seeds[:, :3]
     orientations = seeds[:, 4:7]
-    assert np.all(domain.contains(locations))
+    assert np.all(reference_contains(domain, locations, locator=locate_image))
     np.testing.assert_allclose(np.linalg.norm(orientations, axis=1), 1.0, atol=1e-6)
     inward = np.array([2.0, 2.0, 2.0]) - locations
     assert np.all(np.einsum("ij,ij->i", orientations, inward) > 0)

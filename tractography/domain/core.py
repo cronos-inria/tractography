@@ -1,4 +1,3 @@
-from abc import ABC, abstractmethod
 from typing import Any
 
 import numpy as np
@@ -16,13 +15,9 @@ type LocateResult = np.ndarray[tuple[int], np.dtype[np.int32]]
 type ContainsResult = np.ndarray[tuple[int], np.dtype[np.bool_]]
 
 
-class BaseDomain(ABC):
-    """Abstract interface for domains used to constrain tractography.
+class BaseDomain:
+    """Base type for domains used to constrain tractography.
 
-    ``locate()`` is the authoritative definition of domain membership.
-    It returns a non-negative domain-specific ID for points inside the domain
-    and ``-1`` for points outside. ``contains()`` derives its result from this
-    locator.
     ``boundary`` supplies the surface used for boundary sampling and endpoint
     intersections; its vertex-wise ``density`` controls automatic starts and
     defaults to one. Subclasses need not assume it encloses every point in the
@@ -70,28 +65,6 @@ class BaseDomain(ABC):
             ID, and BVH data in ``DOMAIN_ARGS`` order.
         """
         return self.boundary.get_args(runtime)
-
-    @abstractmethod
-    def locate(self, points: Points, hints: np.ndarray | None = None) -> LocateResult:
-        """Return a domain-specific integer ID for each world-space point.
-
-        Args:
-            points: Array of points with shape ``(n_points, 3)``.
-            hints: Optional integer IDs from previous queries, one per point.
-
-        Returns:
-            Integer array with one ID per point, using ``-1`` outside.
-
-        Note:
-            Boundary geometry is for sampling and intersections. It does not
-            replace this locator, since a domain's supplied boundary
-            may be open or may represent only part of its extent.
-        """
-        pass
-
-    def contains(self, points: Points) -> ContainsResult:
-        """Return whether each world-space point is in the domain."""
-        return self.locate(points) >= 0
 
 
 def _voxel_boundary_mesh(
@@ -319,39 +292,6 @@ class Image(BaseDomain):
             self.inverse_affine, BufferAccess.READ_ONLY
         )
         return super().get_args(runtime) + [values_buffer, self.dims, affine_buffer]
-
-    def locate(self, points: Points, hints: np.ndarray | None = None) -> LocateResult:
-        """Return flat C-order voxel IDs for occupied in-bounds points.
-
-        Points are mapped to the nearest voxel using the image's inverse affine.
-        Points outside the image or in zero-valued voxels return ``-1``.
-        Hints are ignored. This method is an implementation reference; use
-        ``tg.domain.locate`` for OpenCL execution.
-
-        Args:
-            points: Array of points with shape ``(n_points, 3)``.
-
-        Returns:
-            Integer array with one C-order flattened voxel ID per point.
-        """
-
-        # Convert all points to homogeneous coordinates.
-        voxel = np.floor(apply_affine(self.inverse_affine, points) + 0.5).astype(int)
-
-        # Check if the voxel coordinates are within the image bounds.
-        x, y, z = voxel[:, :3].T
-        width, height, depth = self.values.shape
-        in_bounds = (
-            (0 <= x) & (x < width) & (0 <= y) & (y < height) & (0 <= z) & (z < depth)
-        )
-
-        result = np.full(x.shape, -1, dtype=np.int32)
-        occupied = np.zeros(x.shape, dtype=np.bool_)
-        occupied[in_bounds] = self.values[*voxel[in_bounds].T] != 0
-        result[occupied] = (
-            x[occupied] * (height * depth) + y[occupied] * depth + z[occupied]
-        )
-        return result
 
 
 class Tetrahedral(BaseDomain):
@@ -691,66 +631,6 @@ class Tetrahedral(BaseDomain):
             ]
             + self._tetrahedron_bvh.get_args(runtime)
         )
-
-    def locate(self, points: Points, hints: np.ndarray | None = None) -> LocateResult:
-        """Return tetrahedron indices for points, checking hints before fallback."""
-        coordinates = np.asarray(points, dtype=np.float64)
-        if coordinates.ndim != 2 or coordinates.shape[1:] != (3,):
-            raise ValueError("points must have shape (n_points, 3).")
-        if hints is None:
-            hint_array = np.full(len(coordinates), -1, dtype=np.int64)
-        else:
-            hint_array = np.asarray(hints)
-            if hint_array.shape != (len(coordinates),):
-                raise ValueError("hints must have shape (n_points,).")
-            if hint_array.dtype.kind not in "iu":
-                raise TypeError("hints must contain integer IDs.")
-            if hint_array.dtype.kind == "u":
-                representable = hint_array <= np.iinfo(np.int64).max
-                normalized = np.full(len(coordinates), -1, dtype=np.int64)
-                normalized[representable] = hint_array[representable].astype(np.int64)
-                hint_array = normalized
-            else:
-                hint_array = hint_array.astype(np.int64, copy=False)
-
-        result = np.full(len(coordinates), -1, dtype=np.int32)
-        finite = np.all(np.isfinite(coordinates), axis=1)
-        for point_id in np.flatnonzero(finite):
-            point = coordinates[point_id]
-            hint = int(hint_array[point_id])
-            if 0 <= hint < self.n_tetrahedra and self._contains_tetrahedron(
-                hint, point
-            ):
-                result[point_id] = hint
-                continue
-            if 0 <= hint < self.n_tetrahedra:
-                for candidate in self.tetrahedron_neighbors[hint]:
-                    candidate_id = int(candidate)
-                    if candidate_id >= 0 and self._contains_tetrahedron(
-                        candidate_id, point
-                    ):
-                        result[point_id] = candidate_id
-                        break
-                if result[point_id] >= 0:
-                    continue
-            for tetrahedron in range(self.n_tetrahedra):
-                if tetrahedron != hint and self._contains_tetrahedron(
-                    tetrahedron, point
-                ):
-                    result[point_id] = tetrahedron
-                    break
-        return result
-
-    def _contains_tetrahedron(self, tetrahedron: int, point: np.ndarray) -> bool:
-        minimum = self._bounds_min[tetrahedron]
-        maximum = self._bounds_max[tetrahedron]
-        tolerance = self.tolerance
-        if np.any(point < minimum - tolerance) or np.any(point > maximum + tolerance):
-            return False
-        coefficients = self._barycentric_coefficients[tetrahedron]
-        weights = coefficients[:, :3] @ point + coefficients[:, 3]
-        limits = -tolerance * np.linalg.norm(coefficients[:, :3], axis=1)
-        return bool(np.all(weights >= limits))
 
 
 def locate(
