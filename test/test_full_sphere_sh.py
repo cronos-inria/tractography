@@ -7,7 +7,7 @@ from tractography.opencl import BufferAccess, OpenCLRuntime
 def test_full_sphere_sh_matches_numpy_reference_and_antipodal_parity():
     """The OpenCL output follows the degree-major real-SH reference layout."""
     runtime = OpenCLRuntime()
-    source = r'''
+    source = r"""
     #include "utils/spharm.cl"
 
     __kernel void evaluate(__global const float2* angles, __global float* values) {
@@ -16,7 +16,7 @@ def test_full_sphere_sh_matches_numpy_reference_and_antipodal_parity():
         evaluate_full_sphere_sh(angles[gid].x, angles[gid].y, ylm);
         for (uint i = 0; i < 81; ++i) values[gid * 81 + i] = ylm[i];
     }
-    '''
+    """
     program = runtime.build_program(source)
 
     azimuths = np.array([0.13, 1.2, 2.8, 0.13 + np.pi], dtype=np.float32)

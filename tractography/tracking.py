@@ -414,9 +414,7 @@ def tod(
             "N_STEPS": n_steps,
             "N_COEFFICIENTS": n_coefficients,
             "DERIVATIVE_DECLARATIONS": (
-                "float ylm_dp[45];\n        float ylm_dt[45];"
-                if symmetric
-                else ""
+                "float ylm_dp[45];\n        float ylm_dt[45];" if symmetric else ""
             ),
             "EVALUATE_SH": (
                 "evaluate_full_sphere_sh(angles.x, angles.y, ylm);"
