@@ -2,6 +2,7 @@ import numpy as np
 from nibabel.nifti1 import Nifti1Image
 
 import tractography as tg
+from test.test_src.domain_reference import locate_image
 from tractography.opencl import OpenCLRuntime
 
 
@@ -33,7 +34,7 @@ def test_image_domain_and_field_use_same_half_voxel_rounding():
     expected = data[indices[:, 0], indices[:, 1], indices[:, 2]]
     expected_domain_ids = indices[:, 0] * 16 + indices[:, 1] * 4 + indices[:, 2]
 
-    np.testing.assert_array_equal(domain.locate(points), expected_domain_ids)
+    np.testing.assert_array_equal(locate_image(domain, points), expected_domain_ids)
     np.testing.assert_array_equal(field.evaluate(points), expected)
     np.testing.assert_array_equal(
         tg.field.evaluate(field, points, OpenCLRuntime()), expected

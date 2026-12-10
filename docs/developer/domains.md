@@ -6,11 +6,11 @@ Domains define where tractography is allowed to proceed.
 
 ## Domain interface
 
-A domain implementation provides `get_source()` and `get_args(runtime)` to make its locator available to an OpenCL kernel, and `locate(points, hints=None)` to identify points on the CPU.
-The locator takes world-space coordinates with shape `(n_points, 3)` and returns one integer ID per point, using `-1` for points outside the domain.
-IDs are domain-specific and may be passed back as `hints` for a subsequent query.
-`tg.domain.locate(domain, points, hints=None)` runs the same query on OpenCL, and `tg.domain.contains(domain, points)` remains the Boolean OpenCL convenience function.
-The instance method `domain.contains(points)` derives its Boolean results from `domain.locate(points) >= 0`.
+A domain implementation provides `get_source()` and `get_args(runtime)` to make its locator available to an OpenCL kernel.
+`tg.domain.locate(domain, points, hints=None)` runs that locator on OpenCL and returns one domain-specific integer ID per point, using `-1` for points outside the domain.
+IDs may be passed back as `hints` for a subsequent query.
+`tg.domain.contains(domain, points)` is the Boolean OpenCL convenience function.
+CPU locator implementations are test references in `test.test_src.domain_reference`, not methods on the public domain classes.
 
 Domains also provide a boundary mesh to `BaseDomain`, represented by a `Trimesh` subclass with validated per-vertex density state.
 An optional integer label per boundary face records the region on the opposite side of the domain boundary and is retained as host-side metadata.
@@ -32,10 +32,11 @@ It does not tetrahedralize input points or resolve overlapping or non-conforming
 
 Location uses barycentric coordinates and returns the matching tetrahedron index.
 A previously returned ID can be supplied as a hint, which is tested first, followed by tetrahedra sharing one of its faces.
-If those checks fail, CPU location searches the mesh linearly, while OpenCL location traverses a bounding-volume hierarchy over tetrahedron bounds.
+If those checks fail, OpenCL location traverses a bounding-volume hierarchy over tetrahedron bounds.
 The face-neighbor checks accelerate local movement through a conforming mesh, and the fallback handles longer steps and points that cross multiple cells.
-Outside points are rejected after the fallback search, which remains linear on the CPU and uses the hierarchy on OpenCL.
-The CPU and OpenCL implementations accept points within an absolute world-space distance of `1e-4` from a tetrahedron face, including points on its surface.
+Outside points are rejected after the hierarchy search.
+The OpenCL implementation accepts points within an absolute world-space distance of `1e-4` from a tetrahedron face, including points on its surface.
+The CPU test reference uses a linear fallback and the same tolerance to support parity tests.
 
 The domain boundary is extracted from faces belonging to one included tetrahedron and no other included tetrahedron.
 Faces shared by two included tetrahedra are omitted, while a face next to an excluded tetrahedron is retained and receives the excluded cell's label.
