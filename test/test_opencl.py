@@ -6,12 +6,13 @@ import tractography.opencl as opencl
 from tractography.opencl import BufferAccess, OpenCLRuntime
 
 
-def test_runtime_builds_template_kernels_and_requires_all_values(tmp_path, monkeypatch):
+def test_runtime_builds_template_programs_and_requires_all_values(
+    tmp_path, monkeypatch
+):
     kernel_dir = tmp_path / "template kernels"
     kernel_dir.mkdir()
     (kernel_dir / "probe.cl").write_text(
-        "#define INCLUDED_VALUE $value\n"
-        "__kernel void probe(__global int *result) { *result = INCLUDED_VALUE; }",
+        "#define INCLUDED_VALUE $value\nint probe(void) { return INCLUDED_VALUE; }",
         encoding="utf-8",
     )
     monkeypatch.setattr(opencl, "_KERNEL_DIR", kernel_dir)
@@ -40,8 +41,7 @@ def test_runtime_quotes_packaged_include_path_with_spaces(tmp_path, monkeypatch)
     monkeypatch.setattr(opencl, "_KERNEL_DIR", kernel_dir)
     runtime = OpenCLRuntime()
     program = runtime.build_program(
-        '#include "probe.cl"\n'
-        "__kernel void test(__global int *value) { *value = INCLUDED_VALUE; }"
+        '#include "probe.cl"\nint test(void) { return INCLUDED_VALUE; }'
     )
 
     assert program.context.int_ptr == runtime.context.int_ptr
