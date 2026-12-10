@@ -22,15 +22,15 @@ The built-in `tg.local.RealSymmetricSphericalHarmonics` implementation is docume
 The built-in `tg.local.DiffusionTensorImaging` implementation is documented in [Diffusion Tensor Imaging](diffusion-tensor-imaging.md).
 
 The module-level `tg.local.evaluate(model, parameters, orientations)` evaluates a model with OpenCL.
-A model also provides `model.evaluate(parameters, orientations)`, which is the NumPy reference implementation for the built-in spherical-harmonic model.
+NumPy reference implementations for the built-in models are maintained in `test.test_src.local_reference` and are not part of the production API.
 `orientations` is an array of shape `(n_orientations, 3)`, with one Cartesian `(x, y, z)` direction per row.
 For spherical-harmonic evaluation, each direction should be a nonzero vector. Its azimuth and polar angle are derived from its Cartesian coordinates.
 `parameters` is the model's one-dimensional coefficient array.
 
-Both evaluation methods return a float32 array of shape `(n_orientations, 3)`.
+The OpenCL evaluation returns a float32 array of shape `(n_orientations, 3)`.
 Its columns are the model value, the derivative with respect to the polar angle `theta`, and the derivative with respect to azimuth `phi` divided by `sin(theta)`.
 For an empty orientation array, the result has shape `(0, 3)`.
-The OpenCL method requires an available OpenCL runtime.
+The OpenCL function requires an available OpenCL runtime.
 
 A custom `BaseLocalModel` implementation supplies OpenCL source defining `local_model_evaluate(model, orientation)`, which receives a `float4` Cartesian orientation and returns a `ModelValue` containing the value and angular derivatives.
 The `phi` derivative must be pre-divided by `sin(theta)` to match the tracking kernels' orientation-coordinate convention.
