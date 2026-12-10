@@ -83,9 +83,9 @@ def main(
     field = cast(SpatialImage, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
     tracking_algorithm = (
-        cli_utils.make_tracking_algorithm(field, algorithm)
+        tg.algorithm.from_image(field, algorithm)
         if rng is None
-        else cli_utils.make_tracking_algorithm(field, algorithm, rng)
+        else tg.algorithm.from_image(field, algorithm, rng)
     )
     if (
         not isinstance(n_seeds, (int, np.integer))

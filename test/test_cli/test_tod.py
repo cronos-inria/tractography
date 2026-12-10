@@ -21,7 +21,7 @@ def test_main_loads_files_and_delegates_to_public_tod(monkeypatch, tmp_path):
     run_tod = MagicMock(return_value=result)
     save = MagicMock()
     monkeypatch.setattr(cli_tod.nib.loadsave, "load", load)
-    monkeypatch.setattr(cli_tod.cli_utils, "make_tracking_algorithm", make_algorithm)
+    monkeypatch.setattr(cli_tod.tg.algorithm, "from_image", make_algorithm)
     monkeypatch.setattr(cli_tod.tg, "tod", run_tod)
     monkeypatch.setattr(cli_tod.nib.loadsave, "save", save)
 

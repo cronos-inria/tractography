@@ -45,9 +45,9 @@ def main(
         else None
     )
     tracking_algorithm = (
-        cli_utils.make_tracking_algorithm(field, algorithm)
+        tg.algorithm.from_image(field, algorithm)
         if rng is None
-        else cli_utils.make_tracking_algorithm(field, algorithm, rng)
+        else tg.algorithm.from_image(field, algorithm, rng)
     )
     matrix, labels = tg.connectome(
         field,
