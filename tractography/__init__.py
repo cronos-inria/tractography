@@ -65,11 +65,11 @@ def _validate_algorithm(tracking_algorithm: BaseAlgorithm) -> None:
 
 
 def connectome(
-    field: Nifti1Image | field.BaseField,
+    field: SpatialImage | field.BaseField,
     n_seeds: int = 1000000,
     domain: domain.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
-    segmentation: Nifti1Image | None = None,
+    segmentation: SpatialImage | None = None,
     *,
     distance_upper_bound: float = 4.0,
     maximum_streamline_length: float = 300.0,
@@ -79,7 +79,7 @@ def connectome(
 ) -> tuple[csr_matrix | npt.NDArray, npt.NDArray]:
     """Generate a boundary or region connectome.
 
-    ``field`` may be a supported four-dimensional NIfTI image or an existing
+    ``field`` may be a supported four-dimensional spatial image or an existing
     spatial field. For an image, the corresponding local model is inferred
     from its coefficient count. If ``algorithm`` is omitted, transport is
     selected. The tracking domain defaults to nonzero image-field voxels.
@@ -93,14 +93,15 @@ def connectome(
     barycentric deposition is unchanged and is not multiplied by density.
 
     Args:
-        field: A supported 4D NIfTI image or a prepared spatial field.
+        field: A supported 4D spatial image or a prepared spatial field.
         n_seeds: Number of tracks to launch from the FOD-domain boundary.
         domain: Optional tracking domain, either a domain object or a 3D
             NiBabel ``SpatialImage``. If omitted, nonzero image-field voxels
             are used.
         algorithm: Orientation-update algorithm. Defaults to transport using
             the local model inferred from the field's parameter count.
-        segmentation: Optional 3D image of positive integer region labels.
+        segmentation: Optional 3D spatial image of positive integer region
+            labels.
         distance_upper_bound: Maximum distance for assigning a boundary vertex
             to a nonzero segmentation voxel.
         maximum_streamline_length: Maximum propagation distance, limiting each
@@ -128,8 +129,8 @@ def connectome(
     seg_data = None
     labels = None
     if segmentation is not None:
-        if not isinstance(segmentation, Nifti1Image):
-            raise TypeError("segmentation must be a Nifti1Image or None.")
+        if not isinstance(segmentation, SpatialImage):
+            raise TypeError("segmentation must be a SpatialImage or None.")
 
         # Use the proxy directly to avoid get_fdata()'s cached float64 copy.
         seg_data = np.asanyarray(segmentation.dataobj)
@@ -140,7 +141,7 @@ def connectome(
         if len(labels) == 0:
             return np.zeros((0, 0), dtype=np.float32), labels
 
-    if isinstance(field, Nifti1Image):
+    if isinstance(field, SpatialImage):
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
         tracking_field = ImageField(field)
@@ -148,7 +149,7 @@ def connectome(
         # Avoid get_fdata()'s cached float64 copy when deriving the mask.
         domain_image = Nifti1Image(
             np.any(np.asanyarray(field.dataobj) != 0, axis=-1).astype(np.uint8),
-            field.affine,
+            field.affine if field.affine is not None else np.eye(4),
         )
         local_model = local.from_shape(field.shape)
     elif isinstance(field, BaseField):
@@ -164,7 +165,7 @@ def connectome(
         else:
             domain_image = None
     else:
-        raise TypeError("field must be a Nifti1Image or a BaseField instance.")
+        raise TypeError("field must be a SpatialImage or a BaseField instance.")
 
     if algorithm is None:
         assert local_model is not None
@@ -244,7 +245,7 @@ def connectome(
 
 
 def tod(
-    field: Nifti1Image | field.BaseField,
+    field: SpatialImage | field.BaseField,
     n_seeds: int = 1000000,
     domain: domain.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
@@ -257,7 +258,7 @@ def tod(
 ) -> Nifti1Image:
     """Estimate a track-orientation distribution (TOD) from a field.
 
-    ``field`` may be a supported four-dimensional NIfTI image or an existing
+    ``field`` may be a supported four-dimensional spatial image or an existing
     spatial field. For an image, the local model is inferred from its
     coefficient count. If ``algorithm`` is omitted, transport is selected.
     Seeds are sampled from the piecewise-linear density on the boundary of
@@ -272,7 +273,7 @@ def tod(
     change the tracking field's local-model interpretation.
 
     Args:
-        field: A supported 4D NIfTI image or a prepared spatial field.
+        field: A supported 4D spatial image or a prepared spatial field.
         n_seeds: Number of boundary-seeded tracks.
         domain: Optional tracking domain, either a domain object or a 3D
             NiBabel ``SpatialImage``. If omitted, nonzero image-field voxels
@@ -303,7 +304,7 @@ def tod(
         raise ValueError("n_seeds must be a non-negative integer.")
     if not np.isfinite(maximum_streamline_length) or maximum_streamline_length < 0:
         raise ValueError("maximum_streamline_length must be finite and non-negative.")
-    if isinstance(field, Nifti1Image):
+    if isinstance(field, SpatialImage):
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
         tracking_field = ImageField(field)
@@ -311,12 +312,12 @@ def tod(
         # Avoid get_fdata()'s cached float64 copy when deriving the mask.
         domain_image = Nifti1Image(
             np.any(np.asanyarray(field.dataobj) != 0, axis=-1).astype(np.uint8),
-            field.affine,
+            field.affine if field.affine is not None else np.eye(4),
         )
         local_model = local.from_shape(field.shape)
         grid_shape = field.shape[:3]
-        grid_affine = field.affine
-        grid_header = field.header.copy()
+        grid_affine = field.affine if field.affine is not None else np.eye(4)
+        grid_header = field.header.copy() if isinstance(field, Nifti1Image) else None
     elif isinstance(field, BaseField):
         tracking_field = field
         local_model = (
@@ -336,7 +337,7 @@ def tod(
             grid_affine = None
             grid_header = None
     else:
-        raise TypeError("field must be a Nifti1Image or a BaseField instance.")
+        raise TypeError("field must be a SpatialImage or a BaseField instance.")
 
     if algorithm is None:
         assert local_model is not None
@@ -416,7 +417,7 @@ def tod(
 
 
 def tractogram(
-    field: Nifti1Image | field.BaseField,
+    field: SpatialImage | field.BaseField,
     seeds: npt.NDArray[np.float32] | int,
     domain: domain.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
@@ -428,10 +429,10 @@ def tractogram(
     runtime: OpenCLRuntime | None = None,
     rng: utils.RNGInput = None,
 ) -> Tractogram:
-    """Generate streamlines from a NIfTI image or an existing field.
+    """Generate streamlines from a spatial image or an existing field.
 
     This is the main entry point for tractography. Pass a four-dimensional
-    NIfTI image containing either six diffusion-tensor coefficients per voxel
+    spatial image containing either six diffusion-tensor coefficients per voxel
     or 45 real, symmetric spherical-harmonic coefficients per voxel. The
     appropriate local model and image field are created automatically. A
     prepared :class:`tractography.field.BaseField` can also be passed directly.
@@ -455,7 +456,7 @@ def tractogram(
     use the command-line interface, which can stream TRX output in batches.
 
     Args:
-        field: A supported 4D NIfTI image or a prepared spatial field.
+        field: A supported 4D spatial image or a prepared spatial field.
         seeds: An ``(n_seeds, 8)`` array of seed positions and directions, or
             a non-negative number of boundary seeds to generate.
         domain: Optional tracking domain, either a domain object or a 3D
@@ -503,7 +504,7 @@ def tractogram(
         )
     if not isinstance(batch_size, (int, np.integer)) or batch_size <= 0:
         raise ValueError("batch_size must be a positive integer.")
-    if isinstance(field, Nifti1Image):
+    if isinstance(field, SpatialImage):
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
         tracking_field = ImageField(field)
@@ -511,7 +512,7 @@ def tractogram(
         # Avoid get_fdata()'s cached float64 copy when deriving the mask.
         domain_image = Nifti1Image(
             np.any(np.asanyarray(field.dataobj) != 0, axis=-1).astype(np.uint8),
-            field.affine,
+            field.affine if field.affine is not None else np.eye(4),
         )
         local_model = local.from_shape(field.shape)
     elif isinstance(field, BaseField):
@@ -527,7 +528,7 @@ def tractogram(
         else:
             domain_image = None
     else:
-        raise TypeError("field must be a Nifti1Image or a BaseField instance.")
+        raise TypeError("field must be a SpatialImage or a BaseField instance.")
 
     if algorithm is None:
         assert local_model is not None

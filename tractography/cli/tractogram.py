@@ -7,6 +7,7 @@ from typing import Any, NamedTuple, cast
 import nibabel as nib
 import numpy as np
 from nibabel.nifti1 import Nifti1Image
+from nibabel.spatialimages import SpatialImage
 from nibabel.streamlines.tractogram import Tractogram
 
 import tractography as tg
@@ -32,7 +33,7 @@ class _TrackingComponents(NamedTuple):
 
 
 def _tracking_components(
-    fod: Nifti1Image,
+    fod: SpatialImage,
     tracking_algorithm: tg.BaseAlgorithm,
     domain_image: cli_utils.DomainInput | None = None,
 ) -> _TrackingComponents:
@@ -51,7 +52,8 @@ def _tracking_components(
         # Read the proxy directly to avoid get_fdata()'s cached float64 copy.
         fod_values = np.asanyarray(fod.dataobj)
         mask = np.any(fod_values != 0, axis=-1).astype(np.uint8)
-        domain_image = Nifti1Image(mask, fod.affine)
+        affine = fod.affine if fod.affine is not None else np.eye(4)
+        domain_image = Nifti1Image(mask, affine)
         tracking_domain = tg.domain.Image(domain_image)
     else:
         tracking_domain = tg.domain.Image(domain_image)
@@ -78,7 +80,7 @@ def main(
     in memory. Other supported outputs are written from the public in-memory
     tractogram result.
     """
-    field = cast(Nifti1Image, nib.loadsave.load(field_path))
+    field = cast(SpatialImage, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
     tracking_algorithm = (
         cli_utils.make_tracking_algorithm(field, algorithm)
@@ -135,7 +137,7 @@ def main(
 
 
 def _write_trx_batches(
-    field: Nifti1Image,
+    field: SpatialImage,
     seeds: np.ndarray,
     components: _TrackingComponents,
     output_path: Path,
@@ -217,7 +219,9 @@ def _write_trx_batches(
 def add_parser(subparsers):
     """Register the tractogram command and its file-based arguments."""
     parser = subparsers.add_parser("tractogram", description=_DESCRIPTION, help=_HELP)
-    parser.add_argument("field_path", type=Path, help="4D local-model NIfTI image")
+    parser.add_argument(
+        "field_path", type=Path, help="4D local-model NIfTI or MGZ image"
+    )
     seed_options = parser.add_mutually_exclusive_group()
     seed_options.add_argument(
         "--seeds",

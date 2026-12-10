@@ -90,6 +90,21 @@ class TestTOD:
         assert run_tod.call_args.kwargs["normalize"] is False
         assert run_tod.call_args.kwargs["symmetric"] is True
 
+    def test_tod_accepts_spatialimage_field(self):
+        field = MGHImage(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+        domain = MGHImage(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
+        result_image = nib.Nifti1Image(
+            np.zeros((1, 1, 1, 45), dtype=np.float32), np.eye(4)
+        )
+        algorithm = tg.algorithm.Transport(tg.local.DiffusionTensorImaging())
+
+        with patch.object(tg.tracking, "tod", return_value=result_image) as run_tod:
+            result = tg.tod(field, domain=domain, algorithm=algorithm, n_seeds=1)
+
+        assert result is result_image
+        assert isinstance(run_tod.call_args.args[2], tg.field.Image)
+        assert run_tod.call_args.args[3].shape == (1, 1, 1)
+
     def test_tod_asymmetric_empty_domain_has_81_coefficients(self):
         """The public empty-domain shortcut preserves the requested layout."""
         field_data = np.ones((2, 2, 2, 45), dtype=np.float32)
@@ -148,7 +163,7 @@ class TestTractography:
         assert len(result) == 8
 
     def test_tractogram_accepts_spatialimage_domain(self):
-        field = nib.Nifti1Image(np.ones((1, 1, 1, 45), dtype=np.float32), np.eye(4))
+        field = MGHImage(np.ones((1, 1, 1, 45), dtype=np.float32), np.eye(4))
         spatial_domain = MGHImage(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
         seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
         algorithm = tg.algorithm.Transport(tg.local.RealSymmetricSphericalHarmonics(45))
@@ -229,9 +244,9 @@ class TestConnectome:
         assert isinstance(run_connectome.call_args.args[1], tg.domain.Image)
 
     def test_segmentation_aggregation_preserves_directionality(self):
-        fod = nib.Nifti1Image(np.ones((2, 1, 1, 6), dtype=np.float32), np.eye(4))
+        fod = MGHImage(np.ones((2, 1, 1, 6), dtype=np.float32), np.eye(4))
         segmentation_data = np.array([[[1]], [[2]]], dtype=np.int16)
-        segmentation = nib.Nifti1Image(segmentation_data, np.eye(4))
+        segmentation = MGHImage(segmentation_data, np.eye(4))
         domain = tg.domain.Image(
             nib.Nifti1Image(np.ones((2, 1, 1), dtype=np.uint8), np.eye(4))
         )
