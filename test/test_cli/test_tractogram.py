@@ -268,9 +268,11 @@ def test_trx_output_is_written_incrementally(monkeypatch, tmp_path):
     seeds = np.array([[i, 0, 0, 1, 1, 0, 0, 0] for i in range(3)], dtype=np.float32)
     components = tg.cli.tractogram._TrackingComponents(object(), object(), object())
     batch_sizes = []
+    minimum_lengths = []
 
     def fake_track(_algorithm, _domain, _field, batch, **kwargs):
         batch_sizes.append(len(batch))
+        minimum_lengths.append(kwargs["minimum_streamline_length"])
         return Tractogram(
             [
                 np.asarray([[i, 0, 0], [i + 1, 0, 0]], dtype=np.float32)
@@ -289,13 +291,14 @@ def test_trx_output_is_written_incrementally(monkeypatch, tmp_path):
         output_path,
         save_at=1.0,
         maximum_streamline_length=5.0,
-        minimum_streamline_length=0.0,
+        minimum_streamline_length=0.5,
         batch_size=2,
     )
 
     tractogram = load_trx(str(output_path))
     try:
         assert batch_sizes == [2, 1]
+        assert minimum_lengths == [0.5, 0.5]
         assert tractogram.header["NB_STREAMLINES"] == 3
         assert tractogram.header["NB_VERTICES"] == 6
     finally:

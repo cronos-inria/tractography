@@ -12,6 +12,7 @@ from . import utils as cli_utils
 
 _N_SEEDS = 1_000_000
 _MAXIMUM_STREAMLINE_LENGTH = 300.0
+_MINIMUM_STREAMLINE_LENGTH = 0.0
 
 _DESCRIPTION = """
 Generate a track orientation distribution (TOD) image from a local-model image.
@@ -30,6 +31,7 @@ def main(
     rng: int | None = None,
     unnormalized: bool = False,
     symmetric: bool = True,
+    minimum_streamline_length: float = _MINIMUM_STREAMLINE_LENGTH,
 ) -> None:
     """Generate and save TOD with the selected layout and normalization."""
     field = cast(SpatialImage, nib.loadsave.load(field_path))
@@ -45,6 +47,7 @@ def main(
         domain,
         tracking_algorithm,
         maximum_streamline_length=maximum_streamline_length,
+        minimum_streamline_length=minimum_streamline_length,
         normalize=not unnormalized,
         symmetric=symmetric,
         **({} if rng is None else {"rng": rng}),
@@ -69,6 +72,13 @@ def add_parser(subparsers):
         type=float,
         default=_MAXIMUM_STREAMLINE_LENGTH,
         help="maximum propagation distance per track",
+    )
+    parser.add_argument(
+        "--minimum-streamline-length",
+        dest="minimum_streamline_length",
+        type=float,
+        default=_MINIMUM_STREAMLINE_LENGTH,
+        help="minimum propagated distance for a track to contribute",
     )
     parser.add_argument(
         "--unnormalized",

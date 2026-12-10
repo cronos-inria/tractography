@@ -251,6 +251,7 @@ def tod(
     algorithm: BaseAlgorithm | None = None,
     *,
     maximum_streamline_length: float = 300.0,
+    minimum_streamline_length: float = 0.0,
     runtime: OpenCLRuntime | None = None,
     rng: utils.RNGInput = None,
     normalize: bool = True,
@@ -283,6 +284,8 @@ def tod(
         maximum_streamline_length: Maximum propagation distance, limiting each
             track to ``floor(maximum_streamline_length / algorithm.step_size)``
             steps.
+        minimum_streamline_length: Minimum propagated distance required for a
+            track to contribute to the TOD.
         runtime: Optional OpenCL runtime to reuse. One is created when omitted.
         rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
         normalize: Whether to normalize each nonempty voxel to unit integral.
@@ -304,6 +307,12 @@ def tod(
         raise ValueError("n_seeds must be a non-negative integer.")
     if not np.isfinite(maximum_streamline_length) or maximum_streamline_length < 0:
         raise ValueError("maximum_streamline_length must be finite and non-negative.")
+    if not np.isfinite(minimum_streamline_length) or minimum_streamline_length < 0:
+        raise ValueError("minimum_streamline_length must be finite and non-negative.")
+    if minimum_streamline_length > maximum_streamline_length:
+        raise ValueError(
+            "minimum_streamline_length must not exceed maximum_streamline_length."
+        )
     if isinstance(field, SpatialImage):
         if field.ndim != 4:
             raise ValueError("The tracking image must be four-dimensional.")
@@ -409,6 +418,7 @@ def tod(
         image_grid,
         n_seeds,
         maximum_streamline_length=maximum_streamline_length,
+        minimum_streamline_length=minimum_streamline_length,
         runtime=runtime,
         rng=rng,
         normalize=normalize,
@@ -469,8 +479,8 @@ def tractogram(
             It limits tracking to ``floor(maximum_streamline_length /
             algorithm.step_size)`` steps. Saved-point capacity is computed
             separately from ``save_at`` and includes the initial seed.
-        minimum_streamline_length: Minimum saved-point distance for retaining
-            a streamline.
+        minimum_streamline_length: Minimum propagated distance for retaining
+            a streamline, independent of ``save_at``.
         batch_size: Maximum seeds passed to each low-level tracking call.
         runtime: Optional OpenCL runtime to reuse across seed generation and
             tracking. One is created when omitted.
@@ -599,10 +609,7 @@ def tractogram(
             save_at=save_at,
             maximum_streamline_length=maximum_streamline_length,
             runtime=runtime,
+            minimum_streamline_length=minimum_streamline_length,
         )
-        streamlines.extend(
-            streamline
-            for streamline in result.streamlines
-            if len(streamline) > int(np.ceil(minimum_streamline_length / save_at))
-        )
+        streamlines.extend(result.streamlines)
     return Tractogram(streamlines, affine_to_rasmm=np.eye(4))

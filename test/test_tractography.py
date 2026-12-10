@@ -81,6 +81,7 @@ class TestTOD:
                 domain=spatial_domain,
                 algorithm=algorithm,
                 n_seeds=1,
+                minimum_streamline_length=1.25,
                 normalize=False,
             )
 
@@ -89,6 +90,17 @@ class TestTOD:
         np.testing.assert_array_equal(run_tod.call_args.args[1].values, 1)
         assert run_tod.call_args.kwargs["normalize"] is False
         assert run_tod.call_args.kwargs["symmetric"] is True
+        assert run_tod.call_args.kwargs["minimum_streamline_length"] == 1.25
+
+    def test_tod_rejects_minimum_length_above_maximum(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 45), dtype=np.float32), np.eye(4))
+        with pytest.raises(ValueError, match="must not exceed maximum_streamline_length"):
+            tg.tod(
+                field,
+                n_seeds=0,
+                maximum_streamline_length=0.5,
+                minimum_streamline_length=1.0,
+            )
 
     def test_tod_accepts_spatialimage_field(self):
         field = MGHImage(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
@@ -172,10 +184,17 @@ class TestTractography:
         with patch.object(
             tg.tracking, "tractogram", return_value=empty_tractogram
         ) as run_tracking:
-            tg.tractogram(field, seeds, spatial_domain, algorithm)
+            tg.tractogram(
+                field,
+                seeds,
+                spatial_domain,
+                algorithm,
+                minimum_streamline_length=0.25,
+            )
 
         assert isinstance(run_tracking.call_args.args[1], tg.domain.Image)
         np.testing.assert_array_equal(run_tracking.call_args.args[1].values, 1)
+        assert run_tracking.call_args.kwargs["minimum_streamline_length"] == 0.25
 
     def test_public_tractogram_rejects_six_column_seed_arrays(self):
         field = nib.Nifti1Image(np.ones((1, 1, 1, 45), dtype=np.float32), np.eye(4))

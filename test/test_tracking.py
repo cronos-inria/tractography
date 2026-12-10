@@ -186,6 +186,47 @@ def test_tractogram_saves_decimal_interval_at_step_limit():
     assert np.isclose(streamline[-1, 0], 1.0, atol=1e-6)
 
 
+def test_tractogram_minimum_length_uses_propagated_distance():
+    """Retain a short propagated track even when it has no saved interval."""
+    affine = np.diag([0.1, 0.1, 0.1, 1.0])
+    domain = tg.domain.Image(
+        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), affine)
+    )
+    field_data = np.zeros((1, 1, 1, 15), dtype=np.float32)
+    field_data[..., 0] = 1.0
+    field = tg.field.Image(Nifti1Image(field_data, affine))
+    algorithm = tg.algorithm.Transport(
+        tg.local.RealSymmetricSphericalHarmonics(15),
+        step_size=0.25,
+        gamma=0.0,
+    )
+    seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
+
+    result = tg.tracking.tractogram(
+        algorithm,
+        domain,
+        field,
+        seeds,
+        save_at=1.0,
+        maximum_streamline_length=1.0,
+        minimum_streamline_length=0.1,
+    )
+
+    assert len(result.streamlines) == 1
+    assert len(result.streamlines[0]) == 1
+
+    rejected = tg.tracking.tractogram(
+        algorithm,
+        domain,
+        field,
+        seeds,
+        save_at=1.0,
+        maximum_streamline_length=1.0,
+        minimum_streamline_length=0.3,
+    )
+    assert len(rejected.streamlines) == 0
+
+
 def test_tractogram_accepts_diffusion_algorithm():
     """Run the stochastic algorithm through the shared tracking kernel."""
     domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4)))
@@ -334,6 +375,37 @@ def test_tod_asymmetric_shape_normalization_and_empty_paths():
         )
         assert empty.shape == (1, 1, 1, 81)
         np.testing.assert_array_equal(empty.get_fdata(), 0.0)
+
+
+def test_tod_minimum_length_filters_tracks_by_propagated_distance():
+    """Tracks shorter than the minimum contribute no TOD coefficients."""
+    affine = np.diag([0.1, 0.1, 0.1, 1.0])
+    description = Nifti1Image(np.zeros((1, 1, 1), dtype=np.float32), affine)
+    domain = tg.domain.Image(
+        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), affine)
+    )
+    field_data = np.zeros((1, 1, 1, 15), dtype=np.float32)
+    field_data[..., 0] = 1.0
+    field = tg.field.Image(Nifti1Image(field_data, affine))
+    algorithm = tg.algorithm.Transport(
+        tg.local.RealSymmetricSphericalHarmonics(15),
+        step_size=0.25,
+        gamma=0.0,
+    )
+
+    result = tg.tracking.tod(
+        algorithm,
+        domain,
+        field,
+        description,
+        n_seeds=8,
+        maximum_streamline_length=2.0,
+        minimum_streamline_length=2.0,
+        rng=1234,
+        normalize=False,
+    )
+
+    np.testing.assert_array_equal(result.get_fdata(), 0.0)
 
 
 def test_connectome_returns_piecewise_linear_boundary_matrix():
