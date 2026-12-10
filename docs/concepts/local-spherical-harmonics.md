@@ -24,13 +24,9 @@ theta = np.array([np.pi / 2, np.pi / 2], dtype=np.float32)
 orientations = np.stack(tg.utils.sph2cart(phi, theta, 1.0), axis=-1)
 model = tg.local.RealSymmetricSphericalHarmonics(len(parameters))
 
-# NumPy reference implementation.
-reference = model.evaluate(parameters, orientations)
-
 # OpenCL implementation, requiring a working OpenCL runtime.
 result = tg.local.evaluate(model, parameters, orientations)
 print(result.shape)  # (2, 3)
-print(np.allclose(result, reference))  # True
 ```
 
 The returned array has one row per orientation, with columns in this order:
@@ -40,4 +36,4 @@ The returned array has one row per orientation, with columns in this order:
 3. The derivative with respect to azimuth `phi`, pre-divided by `sin(theta)`.
 
 The derivative convention in the third column is required by the orientation-coordinate calculations used by tractography.
-The NumPy and OpenCL implementations are intended to agree within floating-point tolerance.
+The NumPy reference implementation is maintained in the test suite and is not part of the production API.

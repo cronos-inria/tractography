@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 import tractography as tg
+from test.test_src.local_reference import evaluate, evaluate_diffusion_tensor
 from tractography.opencl import OpenCLRuntime
 
 
@@ -35,11 +36,11 @@ def test_local_model_evaluate():
     orientations = np.stack(tg.utils.sph2cart(phi, theta, 1.0), axis=-1)
 
     model = tg.local.RealSymmetricSphericalHarmonics(parameters.shape[1])
-    reference = model.evaluate(parameters, orientations)
+    reference = evaluate(model, parameters, orientations)
     result = tg.local.evaluate(model, parameters, orientations)
 
     # The OpenCL harmonic formulas use float32 constants and arithmetic,
-    # while the NumPy reference uses SciPy's float64 spherical harmonics.
+    # while the NumPy test reference uses SciPy's float64 spherical harmonics.
     assert np.allclose(result, reference, rtol=1e-4, atol=1e-4)
 
 
@@ -52,7 +53,7 @@ def test_spherical_harmonic_softplus_is_stable(amplitude):
     model = tg.local.RealSymmetricSphericalHarmonics(15)
 
     with np.errstate(over="raise", invalid="raise"):
-        numpy_result = model.evaluate(parameters, orientations)
+        numpy_result = evaluate(model, parameters, orientations)
     opencl_result = tg.local.evaluate(model, parameters, orientations)
 
     assert np.all(np.isfinite(numpy_result))
@@ -72,11 +73,11 @@ def test_local_model_evaluate_per_orientation_parameters():
 
     reference = np.stack(
         [
-            model.evaluate(parameters[i : i + 1], orientations[i : i + 1])[0]
+            evaluate(model, parameters[i : i + 1], orientations[i : i + 1])[0]
             for i in range(n_orientations)
         ]
     )
-    numpy_result = model.evaluate(parameters, orientations)
+    numpy_result = evaluate(model, parameters, orientations)
     opencl_result = tg.local.evaluate(model, parameters, orientations, OpenCLRuntime())
 
     assert np.allclose(numpy_result, reference, rtol=1e-6, atol=1e-6)
@@ -122,7 +123,7 @@ def test_diffusion_tensor_model_evaluate_and_opencl_match():
             2.0 * tensor_dot_u @ e_phi,
         ]
 
-    numpy_result = model.evaluate(parameters, orientations)
+    numpy_result = evaluate_diffusion_tensor(parameters, orientations)
     opencl_result = tg.local.evaluate(model, parameters, orientations, OpenCLRuntime())
 
     assert model.n_parameters == 6
@@ -134,7 +135,7 @@ def test_diffusion_tensor_model_empty_evaluation():
     """Return the standard empty local-model result shape."""
     model = tg.local.DiffusionTensorImaging()
 
-    result = model.evaluate(np.empty((0, model.n_parameters)), np.empty((0, 3)))
+    result = evaluate(model, np.empty((0, model.n_parameters)), np.empty((0, 3)))
 
     assert result.shape == (0, 3)
     assert result.dtype == np.float32

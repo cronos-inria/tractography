@@ -5,10 +5,8 @@ from typing import Any
 
 import numpy as np
 import pyopencl.cltypes as clt
-from scipy.special import expit
 
 from .opencl import BufferAccess, OpenCLRuntime
-from .utils import cart2sph, ishtmtx
 
 type Orientations = np.ndarray[tuple[int, int], Any]
 type LocalModelValues = np.ndarray[tuple[int, int], np.dtype[clt.float]]
@@ -29,6 +27,7 @@ class BaseLocalModel(ABC):
         """
         self.n_parameters = n_parameters
 
+    @abstractmethod
     def get_source(self) -> str:
         """Return OpenCL source defining the local model implementation.
 
@@ -46,28 +45,6 @@ class BaseLocalModel(ABC):
             float dphi;
         } ModelValue;
         """
-
-    @abstractmethod
-    def evaluate(
-        self,
-        parameters: np.ndarray,
-        orientations: Orientations,
-    ) -> LocalModelValues:
-        """Evaluate the local model at the given orientations.
-
-        Args:
-            parameters: Real symmetric spherical-harmonic coefficients with
-                one row per orientation and shape
-                (n_orientations, n_parameters).
-            orientations: Array of shape (n_orientations, 3) containning the
-                xyz coordinates of the orientations.
-
-
-        Returns:
-            Model values and orientation derivatives, in a format defined by
-            the concrete model.
-        """
-        pass
 
 
 class RealSymmetricSphericalHarmonics(BaseLocalModel):
@@ -124,71 +101,6 @@ class RealSymmetricSphericalHarmonics(BaseLocalModel):
             }
         )
 
-    def evaluate(
-        self,
-        parameters: np.ndarray,
-        orientations: Orientations,
-    ) -> LocalModelValues:
-        """Evaluate the model and orientation derivatives using NumPy.
-
-        This implementation serves as a reference. Use the module-level
-        ``evaluate`` function for OpenCL execution.
-
-        Args:
-            parameters: Real symmetric spherical-harmonic coefficients with
-                one row per orientation and shape
-                (n_orientations, n_parameters).
-            orientations: Array of shape (n_orientations, 3) containing the
-            xyz coordinates of the orientations.
-
-        Returns:
-            An array with columns for the softplus-transformed model value,
-            theta derivative, and phi derivative divided by ``sin(theta)``.
-        """
-
-        # Stop early on empty orientations.
-        if orientations.shape[0] == 0:
-            return np.empty((0, 3), dtype=clt.float)
-
-        def softplus(x, k):
-            return np.logaddexp(0.0, k * x) / k
-
-        def dsoftplus(x, k):
-            return expit(k * x)
-
-        phi, theta, _ = cart2sph(*orientations.T)
-        mtx, mtx_derivatives = ishtmtx(phi, theta, self.n_parameters)
-        value = np.einsum("ij,ij->i", mtx, parameters)
-        d = dsoftplus(value, SOFTPLUS_SCALE)
-
-        value = softplus(value, SOFTPLUS_SCALE)
-
-        # The derivative with respect to phi needs to be divided by sin(theta).
-        dphi_numerator = np.einsum("ij,ij->i", mtx_derivatives[1], parameters)
-        sin_theta = np.sin(theta)
-        at_pole = np.isclose(sin_theta, 0.0, atol=1e-7, rtol=0.0)
-        dphi = np.divide(
-            dphi_numerator,
-            sin_theta,
-            out=np.zeros_like(dphi_numerator),
-            where=~at_pole,
-        )
-        dtheta = np.einsum("ij,ij->i", mtx_derivatives[0], parameters)
-        if np.any(at_pole):
-            # Evaluate the finite pole limits from inside the valid polar
-            # range, avoiding the coordinate singularity and endpoint
-            # derivative ambiguity.
-            pole_theta = np.where(np.cos(theta[at_pole]) >= 0, 1e-6, np.pi - 1e-6)
-            _, pole_derivatives = ishtmtx(phi[at_pole], pole_theta, self.n_parameters)
-            pole_parameters = parameters[at_pole]
-            dtheta[at_pole] = np.einsum(
-                "ij,ij->i", pole_derivatives[0], pole_parameters
-            )
-            dphi[at_pole] = np.einsum(
-                "ij,ij->i", pole_derivatives[1], pole_parameters
-            ) / np.sin(pole_theta)
-        return np.stack([value, dtheta * d, dphi * d], axis=-1)
-
 
 class DiffusionTensorImaging(BaseLocalModel):
     """Evaluate a symmetric diffusion tensor along each orientation.
@@ -233,39 +145,6 @@ ModelValue local_model_evaluate(float* model, float4 orientation) {
 }
 """
         )
-
-    def evaluate(
-        self,
-        parameters: np.ndarray,
-        orientations: Orientations,
-    ) -> LocalModelValues:
-        """Evaluate tensor values and angular derivatives with NumPy."""
-        n_orientations = orientations.shape[0]
-        if n_orientations == 0:
-            return np.empty((0, 3), dtype=clt.float)
-
-        tensor = np.zeros(
-            (n_orientations, 3, 3), dtype=np.result_type(parameters, orientations)
-        )
-        tensor[:, 0, 0] = parameters[:, 0]
-        tensor[:, 1, 1] = parameters[:, 1]
-        tensor[:, 2, 2] = parameters[:, 2]
-        tensor[:, 0, 1] = tensor[:, 1, 0] = parameters[:, 3]
-        tensor[:, 0, 2] = tensor[:, 2, 0] = parameters[:, 4]
-        tensor[:, 1, 2] = tensor[:, 2, 1] = parameters[:, 5]
-
-        tensor_dot_u = np.einsum("nij,nj->ni", tensor, orientations)
-        value = np.einsum("ni,ni->n", orientations, tensor_dot_u)
-        phi, theta, _ = cart2sph(*orientations.T)
-        sin_theta, cos_theta = np.sin(theta), np.cos(theta)
-        sin_phi, cos_phi = np.sin(phi), np.cos(phi)
-        e_theta = np.stack(
-            [cos_theta * cos_phi, cos_theta * sin_phi, -sin_theta], axis=-1
-        )
-        e_phi = np.stack([-sin_phi, cos_phi, np.zeros(n_orientations)], axis=-1)
-        dtheta = 2.0 * np.einsum("ni,ni->n", tensor_dot_u, e_theta)
-        dphi = 2.0 * np.einsum("ni,ni->n", tensor_dot_u, e_phi)
-        return np.stack([value, dtheta, dphi], axis=-1).astype(clt.float)
 
 
 def from_shape(shape: Sequence[int]) -> BaseLocalModel:

@@ -6,6 +6,7 @@ import tractography as tg
 from test.test_src.algorithm_reference import exps2
 from test.test_src.algorithm_reference import update_orientation as reference_update
 from test.test_src.field_reference import evaluate_image
+from test.test_src.local_reference import evaluate as evaluate_local_model
 
 
 def _quadratic_fod_coefficients(baseline, epsilon, n_coefficients=15):
@@ -230,8 +231,8 @@ def test_deterministic_update_orientation_finds_local_maximum():
 
     numpy_result = reference_update(algorithm, parameters, orientation)
     opencl_result = tg.algorithm.update_orientation(algorithm, parameters, orientation)
-    initial_value = model.evaluate(parameters, orientation)[0, 0]
-    maximum_value = model.evaluate(parameters, numpy_result)[0, 0]
+    initial_value = evaluate_local_model(model, parameters, orientation)[0, 0]
+    maximum_value = evaluate_local_model(model, parameters, numpy_result)[0, 0]
 
     assert isinstance(algorithm, tg.algorithm.BaseAlgorithm)
     assert maximum_value > initial_value

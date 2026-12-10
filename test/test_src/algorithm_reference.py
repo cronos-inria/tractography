@@ -3,6 +3,7 @@
 import numpy as np
 from scipy.optimize import minimize
 
+from test.test_src.local_reference import evaluate as evaluate_local_model
 from tractography.algorithm import (
     Deterministic,
     Diffusion,
@@ -36,7 +37,9 @@ def update_orientation(algorithm, local_models, orientations):
 
 def _transport(algorithm, local_models, orientations):
     n_orientations = orientations.shape[0]
-    model_values = algorithm.local_model.evaluate(local_models, orientations)
+    model_values = evaluate_local_model(
+        algorithm.local_model, local_models, orientations
+    )
     phi, theta, _ = cart2sph(*orientations.T)
     sp, cp = np.sin(phi), np.cos(phi)
     st, ct = np.sin(theta), np.cos(theta)
@@ -52,7 +55,9 @@ def _transport(algorithm, local_models, orientations):
 
 def _diffusion(algorithm, local_models, orientations):
     n_orientations = orientations.shape[0]
-    model_values = algorithm.local_model.evaluate(local_models, orientations)
+    model_values = evaluate_local_model(
+        algorithm.local_model, local_models, orientations
+    )
     phi, theta, _ = cart2sph(*orientations.T)
     sp, cp = np.sin(phi), np.cos(phi)
     st, ct = np.sin(theta), np.cos(theta)
@@ -108,9 +113,9 @@ def _probabilistic(algorithm, local_models, orientations):
     )
 
     repeated_models = np.repeat(local_models, algorithm.n_samples, axis=0)
-    values = algorithm.local_model.evaluate(repeated_models, candidates.reshape(-1, 3))[
-        :, 0
-    ].reshape(n_orientations, algorithm.n_samples)
+    values = evaluate_local_model(
+        algorithm.local_model, repeated_models, candidates.reshape(-1, 3)
+    )[:, 0].reshape(n_orientations, algorithm.n_samples)
     weights = np.where(np.isfinite(values), np.maximum(values, 0.0), 0.0)
     totals = np.sum(weights, axis=1)
     result = unit_orientations.copy()
@@ -136,8 +141,8 @@ def _deterministic(algorithm, local_models, orientations):
         def objective(orientation):
             norm = np.linalg.norm(orientation)
             direction = orientation / norm
-            model_value = algorithm.local_model.evaluate(
-                parameters, direction[None, :]
+            model_value = evaluate_local_model(
+                algorithm.local_model, parameters, direction[None, :]
             )[0]
             phi, theta, _ = cart2sph(*direction)
             st, ct = np.sin(theta), np.cos(theta)

@@ -40,14 +40,11 @@ parameters = np.array([[2.0, 1.0, 0.5, 0.0, 0.0, 0.0]], dtype=np.float32)
 orientations = np.array([[1.0, 0.0, 0.0]], dtype=np.float32)
 model = tg.local.DiffusionTensorImaging()
 
-# NumPy reference implementation.
-reference = model.evaluate(parameters, orientations)
-print(reference)  # [[2. 0. 0.]]
-
 # OpenCL implementation, requiring a working OpenCL runtime.
 result = tg.local.evaluate(model, parameters, orientations)
-print(np.allclose(result, reference))  # True
+print(result)  # [[2. 0. 0.]]
 ```
 
 The model returns the raw quadratic-form value and angular derivatives without a positivity transform.
 For tracking use, the six tensor coefficients can be stored in a field whose last dimension is six.
+The NumPy reference implementation is maintained in the test suite and is not part of the production API.
