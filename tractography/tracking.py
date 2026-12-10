@@ -607,8 +607,8 @@ def connectome(
         );
         if (!reached_boundary) return;
 
-        const uint4 start_indices = domain_boundary_indices[start_triangle];
-        const uint4 end_indices = domain_boundary_indices[hit_triangle];
+        const uint4 start_indices = domain.boundary.indices[start_triangle];
+        const uint4 end_indices = domain.boundary.indices[hit_triangle];
         const uint start_vertices[3] = {start_indices.x, start_indices.y, start_indices.z};
         const uint end_vertices[3] = {end_indices.x, end_indices.y, end_indices.z};
         const float start_weights[3] = {
