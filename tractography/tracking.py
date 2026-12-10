@@ -31,6 +31,7 @@ def tractogram(
     save_at: float = 1.0,
     maximum_streamline_length: float = 300.0,
     runtime: OpenCLRuntime | None = None,
+    minimum_streamline_length: float = 0.0,
 ) -> Tractogram:
     """Track streamlines from position-and-orientation seeds.
 
@@ -59,6 +60,8 @@ def tractogram(
             streamline, in the same units. Must be at least ``save_at``.
             Defaults to ``300.0``.
         runtime: Optional runtime to reuse. One is created when omitted.
+        minimum_streamline_length: Minimum propagated distance required to
+            include a streamline. Defaults to ``0.0``.
 
     Returns:
         A NiBabel ``Tractogram`` containing one streamline per seed, with
@@ -82,6 +85,12 @@ def tractogram(
     if maximum_streamline_length < save_at:
         raise ValueError(
             "maximum_streamline_length must be greater than or equal to save_at."
+        )
+    if not np.isfinite(minimum_streamline_length) or minimum_streamline_length < 0:
+        raise ValueError("minimum_streamline_length must be finite and non-negative.")
+    if minimum_streamline_length > maximum_streamline_length:
+        raise ValueError(
+            "minimum_streamline_length must not exceed maximum_streamline_length."
         )
     if save_at < algorithm.step_size:
         raise ValueError(
@@ -122,7 +131,8 @@ def tractogram(
         uint n_seeds,
         __global float4* streamlines,
         __global uint* lengths,
-        float save_at)
+        float save_at,
+        float minimum_streamline_length)
     {
         uint gid = get_global_id(0);
         if (gid >= n_seeds) return;
@@ -140,6 +150,7 @@ def tractogram(
         size_t n = 1;
         float tmp[$N_PARAMETERS];
         int domain_hint = -1;
+        uint tracked_steps = 0;
         for (uint step = 0; step < $N_STEPS; ++step) {
 
             // Check if we are still in the domain.
@@ -157,6 +168,7 @@ def tractogram(
 
             // Move the point forward.
             point += algorithm.step_size * orientation;
+            tracked_steps++;
             
             // Derive elapsed distance from the step index instead of
             // accumulating float32 increments. The tolerance accounts for
@@ -174,6 +186,10 @@ def tractogram(
                     n++;
                 }
             }
+        }
+        if (tracked_steps * algorithm.step_size < minimum_streamline_length) {
+            lengths[gid] = 0;
+            return;
         }
         lengths[gid] = n;
     }
@@ -203,6 +219,7 @@ def tractogram(
         streamlines_buffer,
         lengths_buffer,
         clt.float(save_at),
+        clt.float(minimum_streamline_length),
     ]
 
     # Run and transfer the results back to the host.
@@ -212,7 +229,7 @@ def tractogram(
     runtime.copy_from_buffer(lengths_buffer, lengths, is_blocking=True)
 
     return Tractogram(
-        [streamlines[i, :n, :3] for i, n in enumerate(lengths)],
+        [streamlines[i, :n, :3] for i, n in enumerate(lengths) if n > 0],
         affine_to_rasmm=np.eye(4),
     )
 
@@ -226,6 +243,7 @@ def tod(
     maximum_streamline_length: float = 300.0,
     runtime: OpenCLRuntime | None = None,
     *,
+    minimum_streamline_length: float = 0.0,
     rng: RNGInput = None,
     normalize: bool = True,
     symmetric: bool = True,
@@ -250,6 +268,8 @@ def tod(
             coordinate units used by the domain and field. Limits this track
             to ``floor(maximum_streamline_length / algorithm.step_size)`` steps.
         runtime: Optional runtime to reuse. One is created when omitted.
+        minimum_streamline_length: Minimum propagated distance required for a
+            track to contribute to the TOD. Defaults to ``0.0``.
         normalize: Whether to normalize each nonempty voxel to unit integral.
         symmetric: Whether to use the 45-coefficient symmetric basis. When
             false, output includes all degrees 0 through 8.
@@ -263,8 +283,8 @@ def tod(
         values.
 
     Raises:
-        ValueError: If the model and field are incompatible, seed count or
-            maximum length is invalid, or the output image is not 3D.
+        ValueError: If the model and field are incompatible, a seed count or
+            tracking distance is invalid, or the output image is not 3D.
 
     Note:
         Requires a working OpenCL runtime unless the seed count or maximum
@@ -280,6 +300,12 @@ def tod(
         raise ValueError("n_seeds must be a non-negative integer.")
     if not np.isfinite(maximum_streamline_length) or maximum_streamline_length < 0:
         raise ValueError("maximum_streamline_length must be finite and non-negative.")
+    if not np.isfinite(minimum_streamline_length) or minimum_streamline_length < 0:
+        raise ValueError("minimum_streamline_length must be finite and non-negative.")
+    if minimum_streamline_length > maximum_streamline_length:
+        raise ValueError(
+            "minimum_streamline_length must not exceed maximum_streamline_length."
+        )
     if len(image.shape) != 3:
         raise ValueError("The output image description must be 3D.")
 
@@ -308,6 +334,7 @@ def tod(
         uint boundary_rng_seed,
         uint algorithm_rng_seed,
         uint n_seeds,
+        float minimum_streamline_length,
         const uint4 output_dims,
         __global const float4* output_inverse_affine,
         __global float* coefficients)
@@ -334,12 +361,30 @@ def tod(
             &start_barycentric
         );
         float4 orientation = (float4)(initial_orientation, 0.0f);
+        const float3 seed_point = point;
+        const float4 seed_orientation = orientation;
         float local_model[$N_PARAMETERS];
         float ylm[$N_COEFFICIENTS];
         $DERIVATIVE_DECLARATIONS
         float voxel_coefficients[$N_COEFFICIENTS] = {0.0f};
-        int3 previous_index = (int3)(-1, -1, -1);
+        uint tracked_steps = 0;
+        int prepass_domain_hint = -1;
+        for (uint step = 0; step < $N_STEPS; ++step) {
+            prepass_domain_hint = domain_locate(domain, point, prepass_domain_hint);
+            if (prepass_domain_hint < 0) break;
+            if (!field_evaluate(field, point, local_model)) break;
+            orientation = algorithm_update_orientation(
+                algorithm, local_model, orientation, &algorithm_rng_state);
+            point += algorithm.step_size * orientation.xyz;
+            tracked_steps++;
+        }
+        if (tracked_steps * algorithm.step_size < minimum_streamline_length) return;
+
+        point = seed_point;
+        orientation = seed_orientation;
+        algorithm_rng_state = rng_init(algorithm_rng_seed, gid);
         int domain_hint = -1;
+        int3 previous_index = (int3)(-1, -1, -1);
 
         for (uint step = 0; step < $N_STEPS; ++step) {
             domain_hint = domain_locate(domain, point, domain_hint);
@@ -434,6 +479,7 @@ def tod(
         clt.uint(rng_uint32(rng)),
         clt.uint(algorithm.get_rng_seed()),
         clt.uint(n_seeds),
+        clt.float(minimum_streamline_length),
         output_dims,
         inverse_affine_buffer,
         coefficients_buffer,

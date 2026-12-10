@@ -168,7 +168,6 @@ def _write_trx_batches(
     tracking_domain = components.domain
     tracking_field = components.field
     writer = TrxFile(reference=cast(Any, field))
-    minimum_points = int(np.ceil(minimum_streamline_length / save_at))
     try:
         for start in range(0, len(seeds), batch_size):
             batch = seeds[start : start + batch_size]
@@ -179,12 +178,9 @@ def _write_trx_batches(
                 batch,
                 save_at=save_at,
                 maximum_streamline_length=maximum_streamline_length,
+                minimum_streamline_length=minimum_streamline_length,
             )
-            streamlines = [
-                streamline
-                for streamline in result.streamlines
-                if len(streamline) > minimum_points
-            ]
+            streamlines = list(result.streamlines)
             if streamlines:
                 batch_tractogram = Tractogram(streamlines, affine_to_rasmm=np.eye(4))
                 # TrxFile.append(Tractogram) converts through a temporary
@@ -255,7 +251,7 @@ def add_parser(subparsers):
         dest="minimum_streamline_length",
         type=float,
         default=_MINIMUM_STREAMLINE_LENGTH,
-        help="minimum saved-point distance for retaining a streamline",
+        help="minimum propagated distance for retaining a streamline",
     )
     parser.add_argument(
         "--batch-size",

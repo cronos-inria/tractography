@@ -31,6 +31,7 @@ def test_main_loads_files_and_delegates_to_public_tod(monkeypatch, tmp_path):
         n_seeds=123,
         domain_path=domain_path,
         maximum_streamline_length=12.0,
+        minimum_streamline_length=2.5,
         rng=37,
         unnormalized=True,
         symmetric=False,
@@ -45,6 +46,7 @@ def test_main_loads_files_and_delegates_to_public_tod(monkeypatch, tmp_path):
         domain,
         algorithm,
         maximum_streamline_length=12.0,
+        minimum_streamline_length=2.5,
         normalize=False,
         symmetric=False,
         rng=37,
@@ -69,6 +71,8 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
             str(domain_path),
             "--maximum-streamline-length",
             "25",
+            "--minimum-streamline-length",
+            "1.5",
             "--rng",
             "42",
             "--unnormalized",
@@ -83,6 +87,7 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
         domain_path=domain_path,
         algorithm=tg.algorithm.Algorithm.TRANSPORT,
         maximum_streamline_length=25.0,
+        minimum_streamline_length=1.5,
         rng=42,
         unnormalized=True,
         symmetric=False,
@@ -94,5 +99,6 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
     assert defaults.n_seeds == 1_000_000
     assert defaults.domain_path is None
     assert defaults.maximum_streamline_length == 300.0
+    assert defaults.minimum_streamline_length == 0.0
     assert defaults.unnormalized is False
     assert defaults.symmetric is True

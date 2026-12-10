@@ -46,6 +46,8 @@ seeds = tg.domain.boundary.seed(domain.boundary, 100, runtime=runtime)
 tractogram = tg.tractogram(fod, seeds, domain, algorithm, runtime=runtime)
 ```
 
+`minimum_streamline_length` retains a track only when its propagated distance reaches the requested threshold.
+This criterion is based on successful integration steps, not on the number of saved points, so it is independent of `save_at`.
 The returned NiBabel `Tractogram` contains streamlines in RAS+ millimeter coordinates.
 The `BaseAlgorithm` instance controls orientation updates and the integration step.
 `save_at`, `maximum_streamline_length`, `minimum_streamline_length`, and `batch_size` are explicit function options.
@@ -64,6 +66,7 @@ Set `symmetric=False` to store all degrees 0 through 8 in 81 coefficients, inclu
 The output order is degree-major, with `m=-l` through `m=l` within each degree and the real-basis signs described in [Conventions](../concepts/conventions.md#array-layouts).
 The asymmetric output option changes only TOD output and does not change tracking field interpretation or the supported local models.
 Per-voxel normalization remains enabled by default and can be disabled with `normalize=False`.
+Set `minimum_streamline_length` to omit tracks that propagate less than the requested distance before contributing to TOD.
 
 ```python
 tod = tg.tod(fod, n_seeds=100_000, symmetric=False)
