@@ -38,7 +38,7 @@ def test_add_algorithm_argument_uses_shared_default_and_choices():
 def test_make_tracking_algorithm_infers_model_and_constructs_type(
     algorithm, algorithm_type
 ):
-    field = Nifti1Image(np.zeros((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+    field = MGHImage(np.zeros((1, 1, 1, 6), dtype=np.float32), np.eye(4))
 
     result = make_tracking_algorithm(field, algorithm)
 

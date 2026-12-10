@@ -5,7 +5,7 @@ from typing import cast
 
 import nibabel as nib
 import numpy as np
-from nibabel.nifti1 import Nifti1Image
+from nibabel.spatialimages import SpatialImage
 from scipy.sparse import csr_matrix, save_npz
 
 import tractography as tg
@@ -37,10 +37,10 @@ def main(
     rng: int | None = None,
 ) -> None:
     """Load file inputs, call :func:`tractography.connectome`, and save output."""
-    field = cast(Nifti1Image, nib.loadsave.load(field_path))
+    field = cast(SpatialImage, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
     segmentation = (
-        cast(Nifti1Image, nib.loadsave.load(segmentation_path))
+        cast(SpatialImage, nib.loadsave.load(segmentation_path))
         if segmentation_path is not None
         else None
     )
@@ -68,7 +68,9 @@ def main(
 def add_parser(subparsers):
     """Register the connectome command and its file-based arguments."""
     parser = subparsers.add_parser("connectome", description=_DESCRIPTION, help=_HELP)
-    parser.add_argument("field_path", type=Path, help="4D local-model NIfTI image")
+    parser.add_argument(
+        "field_path", type=Path, help="4D local-model NIfTI or MGZ image"
+    )
     parser.add_argument("connectome_path", type=Path, help="output connectome .npz")
     cli_utils.add_n_seeds_argument(parser)
     cli_utils.add_domain_argument(parser)
@@ -78,7 +80,7 @@ def add_parser(subparsers):
         "--segmentation",
         dest="segmentation_path",
         type=Path,
-        help="optional 3D region-label NIfTI image",
+        help="optional 3D region-label NIfTI or MGZ image",
     )
     parser.add_argument(
         "--distance-upper-bound",

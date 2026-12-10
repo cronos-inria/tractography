@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import cast
 
 import nibabel as nib
-from nibabel.nifti1 import Nifti1Image
+from nibabel.spatialimages import SpatialImage
 
 import tractography as tg
 
@@ -32,7 +32,7 @@ def main(
     symmetric: bool = True,
 ) -> None:
     """Generate and save TOD with the selected layout and normalization."""
-    field = cast(Nifti1Image, nib.loadsave.load(field_path))
+    field = cast(SpatialImage, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
     tracking_algorithm = (
         cli_utils.make_tracking_algorithm(field, algorithm)
@@ -55,7 +55,9 @@ def main(
 def add_parser(subparsers):
     """Register the TOD command and its file-based arguments."""
     parser = subparsers.add_parser("tod", description=_DESCRIPTION, help=_HELP)
-    parser.add_argument("field_path", type=Path, help="4D local-model NIfTI image")
+    parser.add_argument(
+        "field_path", type=Path, help="4D local-model NIfTI or MGZ image"
+    )
     parser.add_argument("tod_path", type=Path, help="output TOD NIfTI image")
     cli_utils.add_n_seeds_argument(parser)
     cli_utils.add_domain_argument(parser)

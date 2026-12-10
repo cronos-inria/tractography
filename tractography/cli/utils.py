@@ -2,12 +2,11 @@ import argparse
 from pathlib import Path
 
 import nibabel as nib
-from nibabel.nifti1 import Nifti1Image
 from nibabel.spatialimages import SpatialImage
 
 import tractography as tg
 
-type DomainInput = Nifti1Image | tg.domain.BaseDomain
+type DomainInput = SpatialImage | tg.domain.BaseDomain
 
 DEFAULT_N_SEEDS = 1_000_000
 DEFAULT_ALGORITHM = tg.algorithm.Algorithm.TRANSPORT
@@ -68,8 +67,8 @@ def load_domain(domain_path: Path | None) -> DomainInput | None:
         return tg.domain.Image(domain_image)
     if domain_path.suffix.lower() != ".vtu":
         domain = nib.loadsave.load(domain_path)
-        if not isinstance(domain, Nifti1Image):
-            raise TypeError("Domain image must be a NIfTI image or an MGZ image.")
+        if not isinstance(domain, SpatialImage):
+            raise TypeError("Domain image must be a NiBabel spatial image.")
         return domain
 
     import meshio
@@ -97,7 +96,7 @@ def load_domain(domain_path: Path | None) -> DomainInput | None:
 
 
 def make_tracking_algorithm(
-    field: Nifti1Image,
+    field: SpatialImage,
     algorithm: tg.algorithm.Algorithm,
     rng: tg.utils.RNGInput = None,
 ) -> tg.BaseAlgorithm:
