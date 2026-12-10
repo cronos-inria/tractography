@@ -5,12 +5,10 @@ from typing import Any
 
 import numpy as np
 import pyopencl.cltypes as clt
-from scipy.optimize import minimize
 
 from . import utils
 from .local import BaseLocalModel, Orientations
 from .opencl import BufferAccess, OpenCLRuntime
-from .utils import cart2sph
 
 
 class Algorithm(Enum):
@@ -64,16 +62,6 @@ class BaseAlgorithm(ABC):
     def get_rng_seed(self) -> int:
         """Return a seed for per-work-item OpenCL RNG initialization."""
         return 0
-
-    @abstractmethod
-    def update_orientation(
-        self, local_models: np.ndarray, orientations: Orientations
-    ) -> Orientations:
-        """Update orientations using the algorithm's NumPy implementation.
-
-        Implementations must return finite unit directions. The tracking
-        kernels rely on this contract and do not validate updated directions.
-        """
 
 
 class Transport(BaseAlgorithm):
@@ -145,45 +133,6 @@ float4 algorithm_update_orientation(
         """Return the scalar OpenCL arguments for this algorithm."""
         return [clt.float(self.step_size), clt.float(self.gamma)]
 
-    def update_orientation(self, local_models: np.ndarray, orientations: Orientations):
-        """Update orientations using the local model's NumPy implementation.
-
-        Args:
-            local_models: Model parameters, with one row per orientation.
-            orientations: Input directions with shape ``(n_orientations, 3)``.
-
-        Returns:
-            Updated directions with shape ``(n_orientations, 3)``.
-        """
-
-        n_orientations = orientations.shape[0]
-        model_values = self.local_model.evaluate(local_models, orientations)
-
-        # Get spherical angles (colatitude 'theta' and azimuth 'phi')
-        phi, theta, _ = cart2sph(*orientations.T)
-        sp = np.sin(phi)
-        cp = np.cos(phi)
-        st = np.sin(theta)
-        ct = np.cos(theta)
-
-        # Tangent frame vectors (et = colatitude tangent, ep = azimuth tangent).
-        # ep is kept as a unit vector; the 1/sin(theta) factor for the gradient
-        # is applied explicitly in the drift, guarded to avoid division by zero.
-        et = np.stack([ct * cp, ct * sp, -st], axis=-1)
-        ep = np.stack([-sp, cp, np.zeros(n_orientations)], axis=-1)
-
-        dtheta = model_values[:, 1, np.newaxis]
-        dphi = model_values[:, 2, np.newaxis]
-        value = model_values[:, 0, np.newaxis]
-        drift = (dtheta * et + dphi * ep) / np.maximum(value, 1e-6)
-
-        # Calculate SDE tangent vector.
-        tangent = self.step_size * self.gamma * drift
-
-        # The final result is the new orientation after moving along
-        # the tangent vector.
-        return exps2(orientations, tangent, 1.0)
-
 
 class Diffusion(BaseAlgorithm):
     """Update orientations with drift and tangent-plane Gaussian noise.
@@ -194,8 +143,8 @@ class Diffusion(BaseAlgorithm):
         step_size: Integration time step.
         gamma: Drift and noise scaling factor.
         noise_variance: Variance of the stochastic tangent-plane term.
-        rng: Integer seed, NumPy generator, or ``None`` for the NumPy and
-            OpenCL random streams.
+        rng: Integer seed, NumPy generator, or ``None`` for CPU reference
+            sampling and OpenCL seed generation.
     """
 
     def __init__(
@@ -275,32 +224,6 @@ float4 algorithm_update_orientation(
         """Draw one seed; device code derives one RNG state per work item."""
         return int(self._rng.integers(0, np.iinfo(np.uint32).max, dtype=np.uint32))
 
-    def update_orientation(self, local_models: np.ndarray, orientations: Orientations):
-        """Update orientations using the NumPy diffusion reference."""
-        n_orientations = orientations.shape[0]
-        model_values = self.local_model.evaluate(local_models, orientations)
-
-        phi, theta, _ = cart2sph(*orientations.T)
-        sp, cp = np.sin(phi), np.cos(phi)
-        st, ct = np.sin(theta), np.cos(theta)
-        et = np.stack([ct * cp, ct * sp, -st], axis=-1)
-        ep = np.stack([-sp, cp, np.zeros(n_orientations)], axis=-1)
-
-        dtheta = model_values[:, 1, np.newaxis]
-        dphi = model_values[:, 2, np.newaxis]
-        value = model_values[:, 0, np.newaxis]
-        drift = (dtheta * et + dphi * ep) / np.maximum(value, 1e-6)
-
-        noise = np.zeros_like(drift)
-        if self.noise_variance > 0.0:
-            samples = self._rng.standard_normal((n_orientations, 2))
-            noise = samples[:, :1] * et + samples[:, 1:] * ep
-
-        scale_drift = self.gamma * self.step_size
-        scale_noise = np.sqrt(self.noise_variance * self.gamma * self.step_size)
-        tangent = scale_drift * drift + scale_noise * noise
-        return exps2(orientations, tangent, 1.0)
-
 
 class Probabilistic(BaseAlgorithm):
     """Sample a new orientation from the local model near the current one.
@@ -314,8 +237,8 @@ class Probabilistic(BaseAlgorithm):
         local_model: Model whose nonnegative value defines the sampling density.
         n_samples: Number of candidate directions drawn per input orientation.
         max_angle: Radius of the spherical sampling cap, in radians.
-        rng: Integer seed, NumPy generator, or ``None`` for the NumPy and
-            OpenCL random streams.
+        rng: Integer seed, NumPy generator, or ``None`` for CPU reference
+            sampling and OpenCL seed generation.
         step_size: Inherited tracking step size; it does not affect sampling.
     """
 
@@ -417,66 +340,9 @@ float4 algorithm_update_orientation(
         """Draw one seed; device code derives one RNG state per work item."""
         return int(self._rng.integers(0, np.iinfo(np.uint32).max, dtype=np.uint32))
 
-    def update_orientation(self, local_models: np.ndarray, orientations: Orientations):
-        """Sample orientations from local-model values in spherical caps."""
-        n_orientations = orientations.shape[0]
-        result_dtype = np.result_type(orientations, np.float32)
-        if n_orientations == 0:
-            return np.empty((0, 3), dtype=result_dtype)
-
-        unit_orientations = np.asarray(orientations, dtype=result_dtype).copy()
-        norms = np.linalg.norm(unit_orientations, axis=1)
-        invalid = norms <= 1e-8
-        unit_orientations[~invalid] /= norms[~invalid, np.newaxis]
-        unit_orientations[invalid] = (0.0, 0.0, 1.0)
-
-        # Build a stable orthonormal tangent frame for each input direction.
-        helpers = np.zeros_like(unit_orientations)
-        use_z_axis = np.abs(unit_orientations[:, 2]) < 0.9
-        helpers[use_z_axis, 2] = 1.0
-        helpers[~use_z_axis, 1] = 1.0
-        tangent1 = np.cross(helpers, unit_orientations)
-        tangent1 /= np.linalg.norm(tangent1, axis=1, keepdims=True)
-        tangent2 = np.cross(unit_orientations, tangent1)
-
-        random_values = self._rng.random((n_orientations, self.n_samples, 2))
-        cos_max_angle = np.cos(self.max_angle)
-        cos_angles = 1.0 - random_values[:, :, 0] * (1.0 - cos_max_angle)
-        sin_angles = np.sqrt(np.maximum(0.0, 1.0 - cos_angles**2))
-        azimuths = 2.0 * np.pi * random_values[:, :, 1]
-        candidates = cos_angles[:, :, np.newaxis] * unit_orientations[
-            :, np.newaxis, :
-        ] + sin_angles[:, :, np.newaxis] * (
-            np.cos(azimuths)[:, :, np.newaxis] * tangent1[:, np.newaxis, :]
-            + np.sin(azimuths)[:, :, np.newaxis] * tangent2[:, np.newaxis, :]
-        )
-
-        repeated_models = np.repeat(local_models, self.n_samples, axis=0)
-        values = self.local_model.evaluate(repeated_models, candidates.reshape(-1, 3))[
-            :, 0
-        ].reshape(n_orientations, self.n_samples)
-        weights = np.where(np.isfinite(values), np.maximum(values, 0.0), 0.0)
-        totals = np.sum(weights, axis=1)
-        result = unit_orientations.copy()
-        valid = totals > 0.0
-        if np.any(valid):
-            targets = self._rng.random(np.count_nonzero(valid)) * totals[valid]
-            cumulative = np.cumsum(weights[valid], axis=1)
-            selected = np.sum(cumulative <= targets[:, np.newaxis], axis=1)
-            selected = np.minimum(selected, self.n_samples - 1)
-            result[valid] = candidates[valid, selected]
-        return result.astype(result_dtype, copy=False)
-
 
 class Deterministic(BaseAlgorithm):
     """Maximize the local model near each input direction on the unit sphere.
-
-    The NumPy implementation is a reference optimizer: it minimizes the
-    negative model value with SciPy's SLSQP method, enforces unit length as an
-    equality constraint, and supplies the model's analytic gradient. It
-    normalizes trial directions when evaluating the objective and normalizes
-    the returned direction. ``tolerance`` and ``max_iterations`` configure
-    SLSQP. ``max_step_size`` is not used by this implementation.
 
     The OpenCL implementation performs Newton ascent in a two-dimensional
     tangent frame. The local model provides the gradient, while the Hessian is
@@ -486,11 +352,11 @@ class Deterministic(BaseAlgorithm):
     ``max_step_size``, maps the candidate back to the sphere with the
     exponential map, and backtracks until the model value increases or the
     search is exhausted. The inherited ``step_size`` attribute belongs to
-    tracking and does not control either orientation update.
+    tracking and does not control the OpenCL orientation update.
 
     The model's ``dphi`` is already divided by ``sin(theta)``. It therefore
     directly multiplies the unit azimuth tangent vector and must not be scaled
-    by ``sin(theta)`` again. Both implementations seek a nearby local maximum,
+    by ``sin(theta)`` again. The OpenCL update seeks a nearby local maximum,
     not necessarily the global maximum.
 
     Args:
@@ -667,80 +533,6 @@ float4 algorithm_update_orientation(
             clt.float(self.tolerance),
             clt.float(self.max_step_size),
         ]
-
-    def update_orientation(self, local_models: np.ndarray, orientations: Orientations):
-        """Maximize each local model with constrained SciPy optimization."""
-        result = np.array(
-            orientations, dtype=np.result_type(orientations, np.float32), copy=True
-        )
-
-        for i, initial_orientation in enumerate(result):
-            initial_orientation = np.asarray(initial_orientation, dtype=np.float64)
-            initial_orientation /= np.linalg.norm(initial_orientation)
-            parameters = local_models[i : i + 1]
-
-            def objective(orientation):
-                norm = np.linalg.norm(orientation)
-                direction = orientation / norm
-                model_value = self.local_model.evaluate(parameters, direction[None, :])[
-                    0
-                ]
-                phi, theta, _ = cart2sph(*direction)
-                st, ct = np.sin(theta), np.cos(theta)
-                sp, cp = np.sin(phi), np.cos(phi)
-                e1 = np.array([ct * cp, ct * sp, -st])
-                e2 = np.array([-sp, cp, 0.0])
-
-                # dphi already contains the 1/sin(theta) gradient factor.
-                gradient = model_value[1] * e1 + model_value[2] * e2
-
-                # Account for the normalization used to map solver vectors
-                # onto the sphere when returning the Euclidean Jacobian.
-                gradient = (gradient - direction * np.dot(direction, gradient)) / norm
-                return -model_value[0], -gradient
-
-            if self.max_iterations <= 0:
-                result[i] = initial_orientation
-                continue
-
-            optimization = minimize(
-                objective,
-                initial_orientation,
-                method="SLSQP",
-                jac=True,
-                constraints={
-                    "type": "eq",
-                    "fun": lambda orientation: np.dot(orientation, orientation) - 1.0,
-                    "jac": lambda orientation: 2.0 * orientation,
-                },
-                options={
-                    "ftol": self.tolerance,
-                    "maxiter": self.max_iterations,
-                },
-            )
-            result[i] = optimization.x / np.linalg.norm(optimization.x)
-        return result
-
-
-def exps2(p: np.ndarray, x: np.ndarray, t: float) -> np.ndarray:
-    """Apply the spherical exponential map to a batch of points.
-
-    Assumes ``p`` contains unit vectors and ``x`` contains tangent vectors
-    at those points.
-
-    Args:
-        p: Points on the sphere with shape ``(n_points, 3)``.
-        x: Tangent vectors with shape ``(n_points, 3)``.
-        t: Step multiplier.
-
-    Returns:
-        Updated points with shape ``(n_points, 3)``.
-    """
-    n = np.linalg.norm(x, axis=1)
-    c = np.cos(t * n)
-    s = np.sin(t * n)
-    scaled_sine = np.divide(s, n, out=np.zeros_like(n), where=n != 0)
-    return c[:, np.newaxis] * p + x * scaled_sine[:, np.newaxis]
 
 
 def update_orientation(

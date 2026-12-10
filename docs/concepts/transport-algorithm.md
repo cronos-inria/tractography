@@ -20,9 +20,6 @@ local_models = np.zeros((1, model.n_parameters), dtype=np.float32)
 local_models[0, 0] = 1.0
 orientations = np.array([[0.0, 0.0, 1.0]], dtype=np.float32)
 
-# NumPy implementation.
-updated = algorithm.update_orientation(local_models, orientations)
-
 # OpenCL implementation. Requires a working OpenCL runtime.
 updated_opencl = tg.algorithm.update_orientation(
     algorithm, local_models, orientations
@@ -40,6 +37,6 @@ The local model provides a value $f$ and angular derivatives for each input dire
 `Transport` combines these derivatives in a tangent basis at the direction, divides by `max(f, 10^{-6})`, and scales the resulting drift by `step_size * gamma`.
 The updated direction is computed with the spherical exponential map, which moves along the sphere while preserving unit length for unit-length inputs.
 
-The `update_orientation` method expects `local_models` with shape `(n_orientations, model.n_parameters)` and `orientations` with shape `(n_orientations, 3)`.
-It returns one updated Cartesian direction per input row.
-The NumPy method uses `model.evaluate`; the module-level function uses OpenCL and provides a corresponding device implementation.
+`tg.algorithm.update_orientation` expects `local_models` with shape `(n_orientations, model.n_parameters)` and `orientations` with shape `(n_orientations, 3)`.
+It returns one updated Cartesian direction per input row using OpenCL.
+The NumPy reference implementation is maintained in the test suite and is not part of the production API.
