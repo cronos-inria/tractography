@@ -610,25 +610,29 @@ def from_image(
     image: SpatialImage,
     algorithm_type: Algorithm = Algorithm.TRANSPORT,
     rng: utils.RNGInput = None,
+    *,
+    model: str | None = None,
 ) -> BaseAlgorithm:
     """Construct an orientation algorithm using a spatial image's shape.
 
-    The image shape determines the local model, and ``algorithm_type`` selects
-    the concrete implementation. ``rng`` is passed to the stochastic
-    algorithms and ignored by deterministic algorithms.
+    The image shape and optional ``model`` choice determine the local model,
+    and ``algorithm_type`` selects the concrete implementation. ``rng`` is
+    passed to the stochastic algorithms and ignored by deterministic
+    algorithms.
 
     Args:
         image: Spatial image containing local-model coefficients.
         algorithm_type: Algorithm enum value to construct.
         rng: Optional seed or NumPy generator for stochastic algorithms.
+        model: Optional ``"auto"``, ``"dti"``, or ``"sh"`` selection.
 
     Returns:
         An algorithm configured with a local model inferred from ``image``.
 
     Raises:
         TypeError: If ``image`` is not a NiBabel spatial image.
-        ValueError: If ``algorithm_type`` is not supported or the image shape
-            does not describe a supported local model.
+        ValueError: If ``algorithm_type`` or ``model`` is unsupported, the
+            image shape or model selection is unsupported.
     """
     if not isinstance(image, SpatialImage):
         raise TypeError("image must be a NiBabel SpatialImage.")
@@ -637,7 +641,7 @@ def from_image(
     except (KeyError, TypeError) as exc:
         raise ValueError(f"Unsupported algorithm: {algorithm_type}") from exc
 
-    local_model = from_shape(image.shape)
+    local_model = from_shape(image.shape, model=model)
     if algorithm_type == Algorithm.DIFFUSION:
         return Diffusion(local_model, rng=rng)
     if algorithm_type == Algorithm.PROBABILISTIC:

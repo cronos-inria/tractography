@@ -17,12 +17,52 @@ def test_from_shape_selects_supported_local_models():
     assert sh.opencl_model == "MODEL_SYMMETRIC_REAL_SPHERICAL_HARMONICS"
 
 
+def test_from_shape_defaults_six_coefficients_to_dti():
+    dti = tg.local.from_shape((2, 2, 2, 6))
+    assert isinstance(dti, tg.local.DiffusionTensorImaging)
+
+    # SH with lmax=2 can be selected explicitly, although it is not the
+    # expected representation for six-coefficient tracking fields.
+    sh = tg.local.from_shape((2, 2, 2, 6), model="sh")
+    assert isinstance(sh, tg.local.RealSymmetricSphericalHarmonics)
+    assert sh.n_parameters == 6
+
+
+@pytest.mark.parametrize("n_parameters", [1, 15, 28, 45])
+def test_from_shape_auto_selects_unambiguous_sh_counts(n_parameters):
+    model = tg.local.from_shape((2, 2, 2, n_parameters))
+
+    assert isinstance(model, tg.local.RealSymmetricSphericalHarmonics)
+    assert model.n_parameters == n_parameters
+
+
+@pytest.mark.parametrize("lmax, n_parameters", [(0, 1), (2, 6), (4, 15), (6, 28), (8, 45)])
+def test_spherical_harmonic_model_from_lmax(lmax, n_parameters):
+    model = tg.local.RealSymmetricSphericalHarmonics.from_lmax(lmax)
+
+    assert model.n_parameters == n_parameters
+
+
+@pytest.mark.parametrize("lmax", [-2, 1, 10, 2.5, True])
+def test_spherical_harmonic_model_from_lmax_rejects_unsupported_degree(lmax):
+    with pytest.raises(ValueError, match="lmax must be one of"):
+        tg.local.RealSymmetricSphericalHarmonics.from_lmax(lmax)
+
+
 def test_from_shape_rejects_unsupported_coefficient_counts():
-    with pytest.raises(ValueError, match="only DTI and fODF"):
+    with pytest.raises(
+        ValueError, match="Automatic model selection supports DTI with 6 coefficients"
+    ):
         tg.local.from_shape((10, 10, 1, 12))
 
     with pytest.raises(ValueError, match="coefficient dimension"):
         tg.local.from_shape(())
+
+    with pytest.raises(ValueError, match="DTI model selection requires exactly 6"):
+        tg.local.from_shape((10, 10, 1, 15), model="dti")
+
+    with pytest.raises(ValueError, match="n_parameters must be one of"):
+        tg.local.from_shape((10, 10, 1, 12), model="sh")
 
 
 def test_local_model_evaluate():

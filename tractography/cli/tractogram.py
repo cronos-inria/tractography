@@ -73,6 +73,7 @@ def main(
     batch_size: int = _BATCH_SIZE,
     rng: int | None = None,
     n_seeds: int = cli_utils.DEFAULT_N_SEEDS,
+    model: str = cli_utils.DEFAULT_MODEL,
 ) -> None:
     """Load file inputs and delegate tracking to :func:`tractography.tractogram`.
 
@@ -83,9 +84,9 @@ def main(
     field = cast(SpatialImage, nib.loadsave.load(field_path))
     domain = cli_utils.load_domain(domain_path)
     tracking_algorithm = (
-        tg.algorithm.from_image(field, algorithm)
+        tg.algorithm.from_image(field, algorithm, model=model)
         if rng is None
-        else tg.algorithm.from_image(field, algorithm, rng)
+        else tg.algorithm.from_image(field, algorithm, rng, model=model)
     )
     if (
         not isinstance(n_seeds, (int, np.integer))
@@ -232,6 +233,7 @@ def add_parser(subparsers):
     )
     cli_utils.add_domain_argument(parser)
     cli_utils.add_algorithm_argument(parser)
+    cli_utils.add_model_argument(parser)
     cli_utils.add_rng_argument(parser)
     parser.add_argument(
         "--save-at",

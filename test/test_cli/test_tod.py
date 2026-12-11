@@ -39,7 +39,9 @@ def test_main_loads_files_and_delegates_to_public_tod(monkeypatch, tmp_path):
 
     assert load.call_args_list[0].args == (field_path,)
     assert load.call_args_list[1].args == (domain_path,)
-    make_algorithm.assert_called_once_with(field, tg.algorithm.Algorithm.TRANSPORT, 37)
+    make_algorithm.assert_called_once_with(
+        field, tg.algorithm.Algorithm.TRANSPORT, 37, model="auto"
+    )
     run_tod.assert_called_once_with(
         field,
         123,
@@ -73,6 +75,8 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
             "25",
             "--minimum-streamline-length",
             "1.5",
+            "--model",
+            "sh",
             "--rng",
             "42",
             "--unnormalized",
@@ -91,6 +95,7 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
         rng=42,
         unnormalized=True,
         symmetric=False,
+        model="sh",
     )
 
     defaults = tractography.cli.parse_arguments(
@@ -100,5 +105,6 @@ def test_cli_parse_dispatch_and_defaults(tmp_path, monkeypatch):
     assert defaults.domain_path is None
     assert defaults.maximum_streamline_length == 300.0
     assert defaults.minimum_streamline_length == 0.0
+    assert defaults.model == "auto"
     assert defaults.unnormalized is False
     assert defaults.symmetric is True

@@ -47,7 +47,9 @@ def test_main_loads_images_delegates_and_saves_labels(monkeypatch, tmp_path):
         minimum_streamline_length=2.0,
     )
 
-    make_algorithm.assert_called_once_with(field, tg.algorithm.Algorithm.TRANSPORT)
+    make_algorithm.assert_called_once_with(
+        field, tg.algorithm.Algorithm.TRANSPORT, model="auto"
+    )
     run_connectome.assert_called_once_with(
         field,
         123,
@@ -121,6 +123,8 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
             "25",
             "--minimum-streamline-length",
             "1.5",
+            "--model",
+            "dti",
         ]
     )
     tractography.cli.main(args)
@@ -134,6 +138,7 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
         distance_upper_bound=6.5,
         maximum_streamline_length=25.0,
         minimum_streamline_length=1.5,
+        model="dti",
     )
 
     defaults = tractography.cli.parse_arguments(
@@ -143,3 +148,4 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
     assert defaults.domain_path is None
     assert defaults.segmentation_path is None
     assert defaults.distance_upper_bound == 4.0
+    assert defaults.model == "auto"

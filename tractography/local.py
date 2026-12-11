@@ -57,6 +57,50 @@ class RealSymmetricSphericalHarmonics(BaseLocalModel):
 
     opencl_model = "MODEL_SYMMETRIC_REAL_SPHERICAL_HARMONICS"
 
+    _PARAMETERS_BY_LMAX = {0: 1, 2: 6, 4: 15, 6: 28, 8: 45}
+
+    def __init__(self, n_parameters: int):
+        """Initialize an SH model with a complete even-degree coefficient set.
+
+        Args:
+            n_parameters: Coefficient count for ``lmax`` 0, 2, 4, 6, or 8.
+
+        Raises:
+            ValueError: If the count is not a supported complete SH basis size.
+        """
+        if (
+            isinstance(n_parameters, (bool, np.bool_))
+            or not isinstance(n_parameters, (int, np.integer))
+            or n_parameters not in self._PARAMETERS_BY_LMAX.values()
+        ):
+            raise ValueError(
+                "n_parameters must be one of 1, 6, 15, 28, or 45 for "
+                "real symmetric SH through lmax 0, 2, 4, 6, or 8."
+            )
+        super().__init__(n_parameters)
+
+    @classmethod
+    def from_lmax(cls, lmax: int) -> "RealSymmetricSphericalHarmonics":
+        """Construct the model for a supported maximum even degree.
+
+        Args:
+            lmax: Maximum even SH degree, one of 0, 2, 4, 6, or 8.
+
+        Raises:
+            ValueError: If ``lmax`` is not a supported even degree.
+        """
+        if isinstance(lmax, (bool, np.bool_)) or not isinstance(
+            lmax, (int, np.integer)
+        ):
+            supported = ", ".join(str(value) for value in cls._PARAMETERS_BY_LMAX)
+            raise ValueError(f"lmax must be one of {supported}.")
+        try:
+            n_parameters = cls._PARAMETERS_BY_LMAX[lmax]
+        except (KeyError, TypeError) as exc:
+            supported = ", ".join(str(value) for value in cls._PARAMETERS_BY_LMAX)
+            raise ValueError(f"lmax must be one of {supported}.") from exc
+        return cls(n_parameters)
+
     def get_source(self) -> str:
         """Return OpenCL source for evaluating this spherical-harmonic model."""
         return super().get_source() + Template("""
@@ -147,23 +191,46 @@ ModelValue local_model_evaluate(float* model, float4 orientation) {
         )
 
 
-def from_shape(shape: Sequence[int]) -> BaseLocalModel:
+def from_shape(shape: Sequence[int], *, model: str | None = None) -> BaseLocalModel:
     """Create the built-in local model matching a field's coefficient count.
 
-    Six coefficients select diffusion tensor imaging; 45 select real
-    symmetric spherical harmonics. The returned model also provides the
-    OpenCL model identifier used by kernels that need compile-time dispatch.
+    ``model`` may be ``"auto"``, ``"dti"``, or ``"sh"``. Automatic
+    selection maps six coefficients to DTI and recognizes supported SH counts.
+    Use ``model="sh"`` to explicitly select the six-coefficient ``lmax=2``
+    SH layout. The returned model provides the OpenCL identifier used by
+    kernels that need compile-time dispatch.
+
+    Args:
+        shape: Field shape whose final dimension is the coefficient count.
+        model: Optional model choice: ``"auto"``, ``"dti"``, or ``"sh"``.
+
+    Raises:
+        ValueError: If the shape is empty or the choice is unsupported or
+            incompatible with the coefficient count.
     """
     if len(shape) == 0:
         raise ValueError("A local-model shape must include a coefficient dimension.")
 
     n_parameters = shape[-1]
+    if model is None:
+        model = "auto"
+    if model not in {"auto", "dti", "sh"}:
+        raise ValueError("model must be one of 'auto', 'dti', or 'sh'.")
+
+    if model == "dti":
+        if n_parameters != 6:
+            raise ValueError("DTI model selection requires exactly 6 coefficients.")
+        return DiffusionTensorImaging()
+    if model == "sh":
+        return RealSymmetricSphericalHarmonics(n_parameters)
+
     if n_parameters == 6:
         return DiffusionTensorImaging()
-    if n_parameters == 45:
+    if n_parameters in {1, 15, 28, 45}:
         return RealSymmetricSphericalHarmonics(n_parameters)
     raise ValueError(
-        "For now, only DTI and fODF with 45 coefficients are supported (lmax=8)."
+        "Automatic model selection supports DTI with 6 coefficients and SH "
+        "counts 1, 15, 28, and 45."
     )
 
 

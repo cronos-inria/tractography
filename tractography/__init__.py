@@ -71,6 +71,7 @@ def connectome(
     algorithm: BaseAlgorithm | None = None,
     segmentation: SpatialImage | None = None,
     *,
+    model: str | None = None,
     distance_upper_bound: float = 4.0,
     maximum_streamline_length: float = 300.0,
     minimum_streamline_length: float = 0.0,
@@ -101,6 +102,9 @@ def connectome(
             are used.
         algorithm: Orientation-update algorithm. Defaults to transport using
             the local model inferred from the field's parameter count.
+        model: Optional ``"auto"``, ``"dti"``, or ``"sh"`` choice used when
+            constructing the default algorithm. Automatic selection treats
+            six coefficients as DTI; use ``"sh"`` for a six-coefficient SH model.
         segmentation: Optional 3D spatial image of positive integer region
             labels.
         distance_upper_bound: Maximum distance for assigning a boundary vertex
@@ -158,12 +162,10 @@ def connectome(
             np.any(np.asanyarray(field.dataobj) != 0, axis=-1).astype(np.uint8),
             field.affine if field.affine is not None else np.eye(4),
         )
-        local_model = local.from_shape(field.shape)
+        model_shape = field.shape
     elif isinstance(field, BaseField):
         tracking_field = field
-        local_model = (
-            local.from_shape((field.n_parameters,)) if algorithm is None else None
-        )
+        model_shape = (field.n_parameters,)
         if isinstance(field, ImageField):
             domain_image = Nifti1Image(
                 np.any(field.values != 0, axis=-1).astype(np.uint8),
@@ -175,9 +177,11 @@ def connectome(
         raise TypeError("field must be a SpatialImage or a BaseField instance.")
 
     if algorithm is None:
-        assert local_model is not None
+        local_model = local.from_shape(model_shape, model=model)
         tracking_algorithm = Transport(local_model)
     else:
+        if model is not None:
+            raise ValueError("model cannot be combined with an explicit algorithm.")
         _validate_algorithm(algorithm)
         tracking_algorithm = algorithm
     if tracking_algorithm.local_model.n_parameters != tracking_field.n_parameters:
@@ -257,6 +261,7 @@ def tod(
     domain: domain.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
     *,
+    model: str | None = None,
     maximum_streamline_length: float = 300.0,
     minimum_streamline_length: float = 0.0,
     runtime: OpenCLRuntime | None = None,
@@ -288,6 +293,9 @@ def tod(
             are used.
         algorithm: Orientation-update algorithm. Defaults to transport using
             the local model inferred from the field's parameter count.
+        model: Optional ``"auto"``, ``"dti"``, or ``"sh"`` choice used when
+            constructing the default algorithm. Automatic selection treats
+            six coefficients as DTI; use ``"sh"`` for a six-coefficient SH model.
         maximum_streamline_length: Maximum propagation distance, limiting each
             track to ``floor(maximum_streamline_length / algorithm.step_size)``
             steps.
@@ -330,15 +338,13 @@ def tod(
             np.any(np.asanyarray(field.dataobj) != 0, axis=-1).astype(np.uint8),
             field.affine if field.affine is not None else np.eye(4),
         )
-        local_model = local.from_shape(field.shape)
+        model_shape = field.shape
         grid_shape = field.shape[:3]
         grid_affine = field.affine if field.affine is not None else np.eye(4)
         grid_header = field.header.copy() if isinstance(field, Nifti1Image) else None
     elif isinstance(field, BaseField):
         tracking_field = field
-        local_model = (
-            local.from_shape((field.n_parameters,)) if algorithm is None else None
-        )
+        model_shape = (field.n_parameters,)
         if isinstance(field, ImageField):
             domain_image = Nifti1Image(
                 np.any(field.values != 0, axis=-1).astype(np.uint8),
@@ -356,9 +362,11 @@ def tod(
         raise TypeError("field must be a SpatialImage or a BaseField instance.")
 
     if algorithm is None:
-        assert local_model is not None
+        local_model = local.from_shape(model_shape, model=model)
         tracking_algorithm = Transport(local_model)
     else:
+        if model is not None:
+            raise ValueError("model cannot be combined with an explicit algorithm.")
         _validate_algorithm(algorithm)
         tracking_algorithm = algorithm
     if tracking_algorithm.local_model.n_parameters != tracking_field.n_parameters:
@@ -439,6 +447,7 @@ def tractogram(
     domain: domain.BaseDomain | SpatialImage | None = None,
     algorithm: BaseAlgorithm | None = None,
     *,
+    model: str | None = None,
     save_at: float = 1.0,
     maximum_streamline_length: float = 300.0,
     minimum_streamline_length: float = 0.0,
@@ -481,6 +490,9 @@ def tractogram(
             are used.
         algorithm: Orientation-update algorithm. Defaults to transport using
             the local model inferred from the field's parameter count.
+        model: Optional ``"auto"``, ``"dti"``, or ``"sh"`` choice used when
+            constructing the default algorithm. Automatic selection treats
+            six coefficients as DTI; use ``"sh"`` for a six-coefficient SH model.
         save_at: Distance interval between saved points, in field coordinates.
         maximum_streamline_length: Maximum propagation distance per track.
             It limits tracking to ``floor(maximum_streamline_length /
@@ -531,12 +543,10 @@ def tractogram(
             np.any(np.asanyarray(field.dataobj) != 0, axis=-1).astype(np.uint8),
             field.affine if field.affine is not None else np.eye(4),
         )
-        local_model = local.from_shape(field.shape)
+        model_shape = field.shape
     elif isinstance(field, BaseField):
         tracking_field = field
-        local_model = (
-            local.from_shape((field.n_parameters,)) if algorithm is None else None
-        )
+        model_shape = (field.n_parameters,)
         if isinstance(field, ImageField):
             affine = np.linalg.inv(field.inverse_affine)
             domain_image = Nifti1Image(
@@ -548,9 +558,11 @@ def tractogram(
         raise TypeError("field must be a SpatialImage or a BaseField instance.")
 
     if algorithm is None:
-        assert local_model is not None
+        local_model = local.from_shape(model_shape, model=model)
         tracking_algorithm = Transport(local_model)
     else:
+        if model is not None:
+            raise ValueError("model cannot be combined with an explicit algorithm.")
         _validate_algorithm(algorithm)
         tracking_algorithm = algorithm
     if save_at < tracking_algorithm.step_size:

@@ -113,6 +113,8 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
             "25",
             "--minimum-streamline-length",
             "1.5",
+            "--model",
+            "sh",
             "--batch-size",
             "17",
         ]
@@ -129,6 +131,7 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
         minimum_streamline_length=1.5,
         batch_size=17,
         n_seeds=tg.cli.tractogram.cli_utils.DEFAULT_N_SEEDS,
+        model="sh",
     )
 
     defaults = tractography.cli.parse_arguments(
@@ -139,6 +142,7 @@ def test_cli_parse_dispatch_and_defaults(monkeypatch, tmp_path):
     assert defaults.n_seeds == tg.cli.tractogram.cli_utils.DEFAULT_N_SEEDS
     assert defaults.batch_size == 50_000
     assert defaults.save_at == 1.0
+    assert defaults.model == "auto"
 
     omitted_seeds = tractography.cli.parse_arguments(
         ["tractogram", str(field_path), str(output_path)]
@@ -174,7 +178,7 @@ def test_main_passes_requested_seed_count_to_public_tractogram(monkeypatch, tmp_
     monkeypatch.setattr(
         tg.cli.tractogram.tg.algorithm,
         "from_image",
-        lambda *_args: algorithm,
+        lambda *_args, **_kwargs: algorithm,
     )
     run_tractogram = MagicMock()
     monkeypatch.setattr(tg, "tractogram", run_tractogram)
@@ -207,7 +211,7 @@ def test_main_uses_default_boundary_seed_count(monkeypatch, tmp_path):
     monkeypatch.setattr(
         tg.cli.tractogram.tg.algorithm,
         "from_image",
-        lambda *_args: algorithm,
+        lambda *_args, **_kwargs: algorithm,
     )
     run_tractogram = MagicMock()
     monkeypatch.setattr(tg, "tractogram", run_tractogram)
@@ -247,7 +251,7 @@ def test_main_reuses_trx_components_for_boundary_seeds_and_tracking(
     monkeypatch.setattr(
         tg.cli.tractogram.tg.algorithm,
         "from_image",
-        lambda *_args: algorithm,
+        lambda *_args, **_kwargs: algorithm,
     )
     build_components = MagicMock(return_value=components)
     monkeypatch.setattr(tg.cli.tractogram, "_tracking_components", build_components)

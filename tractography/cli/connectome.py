@@ -35,6 +35,7 @@ def main(
     maximum_streamline_length: float = _MAXIMUM_STREAMLINE_LENGTH,
     minimum_streamline_length: float = _MINIMUM_STREAMLINE_LENGTH,
     rng: int | None = None,
+    model: str = cli_utils.DEFAULT_MODEL,
 ) -> None:
     """Load file inputs, call :func:`tractography.connectome`, and save output."""
     field = cast(SpatialImage, nib.loadsave.load(field_path))
@@ -45,9 +46,9 @@ def main(
         else None
     )
     tracking_algorithm = (
-        tg.algorithm.from_image(field, algorithm)
+        tg.algorithm.from_image(field, algorithm, model=model)
         if rng is None
-        else tg.algorithm.from_image(field, algorithm, rng)
+        else tg.algorithm.from_image(field, algorithm, rng, model=model)
     )
     matrix, labels = tg.connectome(
         field,
@@ -75,6 +76,7 @@ def add_parser(subparsers):
     cli_utils.add_n_seeds_argument(parser)
     cli_utils.add_domain_argument(parser)
     cli_utils.add_algorithm_argument(parser)
+    cli_utils.add_model_argument(parser)
     cli_utils.add_rng_argument(parser)
     parser.add_argument(
         "--segmentation",

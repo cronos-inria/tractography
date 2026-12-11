@@ -5,7 +5,8 @@ import tractography as tg
 
 def make_algorithm(field, algorithm_type, **options):
     """Construct an algorithm using the former test-suite defaults."""
-    local_model = tg.local.from_shape(field.shape)
+    model_choice = "dti" if field.shape[-1] == 6 else None
+    local_model = tg.local.from_shape(field.shape, model=model_choice)
 
     defaults = {
         tg.algorithm.Transport: {"step_size": 0.001, "gamma": 0.5},
