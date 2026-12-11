@@ -12,7 +12,7 @@ def make_algorithm(field, algorithm_type, **options):
         tg.algorithm.Transport: {"step_size": 0.001, "gamma": 0.5},
         tg.algorithm.Deterministic: {
             "step_size": 0.25,
-            "max_step_size": np.deg2rad(30.0),
+            "max_angle": 30.0,
         },
         tg.algorithm.Diffusion: {
             "step_size": 0.001,
@@ -21,7 +21,7 @@ def make_algorithm(field, algorithm_type, **options):
         },
         tg.algorithm.Probabilistic: {
             "step_size": 0.25,
-            "max_angle": np.deg2rad(20.0),
+            "max_angle": 20.0,
         },
     }
     algorithm_options = defaults[algorithm_type].copy()

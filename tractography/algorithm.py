@@ -51,7 +51,8 @@ class BaseAlgorithm(ABC):
 
         Args:
             local_model: Model used to evaluate the local orientation field.
-            step_size: Positive, finite integration step used during tracking.
+            step_size: Positive, finite propagation distance in field
+                coordinates used during tracking.
 
         Raises:
             ValueError: If ``step_size`` is not finite and positive.
@@ -80,7 +81,8 @@ class Transport(BaseAlgorithm):
     Args:
         local_model: Model that evaluates a value and its orientation
             derivatives.
-        step_size: Step duration used to scale the drift.
+        step_size: Propagation distance in field coordinates, also used to
+            scale the drift update.
         gamma: Drift scaling factor.
     """
 
@@ -150,7 +152,8 @@ class Diffusion(BaseAlgorithm):
     Args:
         local_model: Model that evaluates a value and its orientation
             derivatives.
-        step_size: Integration time step.
+        step_size: Propagation distance in field coordinates and integration
+            step used by the diffusion update.
         gamma: Drift and noise scaling factor.
         noise_variance: Variance of the stochastic tangent-plane term.
         rng: Integer seed, NumPy generator, or ``None`` for CPU reference
@@ -246,7 +249,7 @@ class Probabilistic(BaseAlgorithm):
     Args:
         local_model: Model whose nonnegative value defines the sampling density.
         n_samples: Number of candidate directions drawn per input orientation.
-        max_angle: Radius of the spherical sampling cap, in radians.
+    max_angle: Radius of the spherical sampling cap, in degrees.
         rng: Integer seed, NumPy generator, or ``None`` for CPU reference
             sampling and OpenCL seed generation.
         step_size: Inherited tracking step size; it does not affect sampling.
@@ -256,15 +259,15 @@ class Probabilistic(BaseAlgorithm):
         self,
         local_model: BaseLocalModel,
         n_samples: int = 64,
-        max_angle: float = np.pi / 12,
+        max_angle: float = 15.0,
         rng: utils.RNGInput = None,
         step_size: float = 0.25,
     ):
         super().__init__(local_model, step_size=step_size)
         if n_samples <= 0:
             raise ValueError("n_samples must be positive")
-        if not np.isfinite(max_angle) or not 0.0 <= max_angle <= np.pi:
-            raise ValueError("max_angle must be finite and between 0 and pi")
+        if not np.isfinite(max_angle) or not 0.0 <= max_angle <= 180.0:
+            raise ValueError("max_angle must be finite and between 0 and 180 degrees")
         self.n_samples = int(n_samples)
         self.max_angle = float(max_angle)
         self._rng = utils.as_rng(rng)
@@ -274,13 +277,13 @@ class Probabilistic(BaseAlgorithm):
         return self.local_model.get_source() + Template("""
 #include "utils/core.cl"
 
-#define ALGORITHM_ARGS float algorithm_step_size, float algorithm_max_angle
-#define ALGORITHM_BUILD(a) Algorithm a = {algorithm_step_size, algorithm_max_angle};
+#define ALGORITHM_ARGS float algorithm_step_size, float algorithm_max_angle_radians
+#define ALGORITHM_BUILD(a) Algorithm a = {algorithm_step_size, algorithm_max_angle_radians};
 #define N_SAMPLES $N_SAMPLES
 
 typedef struct {
     float step_size;
-    float max_angle;
+    float max_angle_radians;
 } Algorithm;
 
 float4 algorithm_update_orientation(
@@ -303,7 +306,7 @@ float4 algorithm_update_orientation(
     const float3 tangent1_xyz = normalize(cross(helper.xyz, orientation.xyz));
     const float4 tangent1 = (float4)(tangent1_xyz, 0.0f);
     const float4 tangent2 = (float4)(cross(orientation.xyz, tangent1.xyz), 0.0f);
-    const float cos_max_angle = cos(algorithm.max_angle);
+    const float cos_max_angle = cos(algorithm.max_angle_radians);
 
     // First pass computes the total density. The RNG state is replayed in the
     // second pass, avoiding per-work-item storage for the candidate directions.
@@ -344,22 +347,78 @@ float4 algorithm_update_orientation(
 
     def get_args(self) -> list[Any]:
         """Return the scalar OpenCL arguments for this algorithm."""
-        return [clt.float(self.step_size), clt.float(self.max_angle)]
+        return [clt.float(self.step_size), clt.float(np.deg2rad(self.max_angle))]
 
     def get_rng_seed(self) -> int:
         """Draw one seed; device code derives one RNG state per work item."""
         return int(self._rng.integers(0, np.iinfo(np.uint32).max, dtype=np.uint32))
 
+    def update_orientation(self, local_models: np.ndarray, orientations: Orientations):
+        """Sample orientations from local-model values in spherical caps."""
+        n_orientations = orientations.shape[0]
+        result_dtype = np.result_type(orientations, np.float32)
+        if n_orientations == 0:
+            return np.empty((0, 3), dtype=result_dtype)
+
+        unit_orientations = np.asarray(orientations, dtype=result_dtype).copy()
+        norms = np.linalg.norm(unit_orientations, axis=1)
+        invalid = norms <= 1e-8
+        unit_orientations[~invalid] /= norms[~invalid, np.newaxis]
+        unit_orientations[invalid] = (0.0, 0.0, 1.0)
+
+        # Build a stable orthonormal tangent frame for each input direction.
+        helpers = np.zeros_like(unit_orientations)
+        use_z_axis = np.abs(unit_orientations[:, 2]) < 0.9
+        helpers[use_z_axis, 2] = 1.0
+        helpers[~use_z_axis, 1] = 1.0
+        tangent1 = np.cross(helpers, unit_orientations)
+        tangent1 /= np.linalg.norm(tangent1, axis=1, keepdims=True)
+        tangent2 = np.cross(unit_orientations, tangent1)
+
+        random_values = self._rng.random((n_orientations, self.n_samples, 2))
+        cos_max_angle = np.cos(np.deg2rad(self.max_angle))
+        cos_angles = 1.0 - random_values[:, :, 0] * (1.0 - cos_max_angle)
+        sin_angles = np.sqrt(np.maximum(0.0, 1.0 - cos_angles**2))
+        azimuths = 2.0 * np.pi * random_values[:, :, 1]
+        candidates = cos_angles[:, :, np.newaxis] * unit_orientations[
+            :, np.newaxis, :
+        ] + sin_angles[:, :, np.newaxis] * (
+            np.cos(azimuths)[:, :, np.newaxis] * tangent1[:, np.newaxis, :]
+            + np.sin(azimuths)[:, :, np.newaxis] * tangent2[:, np.newaxis, :]
+        )
+
+        repeated_models = np.repeat(local_models, self.n_samples, axis=0)
+        values = self.local_model.evaluate(repeated_models, candidates.reshape(-1, 3))[
+            :, 0
+        ].reshape(n_orientations, self.n_samples)
+        weights = np.where(np.isfinite(values), np.maximum(values, 0.0), 0.0)
+        totals = np.sum(weights, axis=1)
+        result = unit_orientations.copy()
+        valid = totals > 0.0
+        if np.any(valid):
+            targets = self._rng.random(np.count_nonzero(valid)) * totals[valid]
+            cumulative = np.cumsum(weights[valid], axis=1)
+            selected = np.sum(cumulative <= targets[:, np.newaxis], axis=1)
+            selected = np.minimum(selected, self.n_samples - 1)
+            result[valid] = candidates[valid, selected]
+        return result.astype(result_dtype, copy=False)
 
 class Deterministic(BaseAlgorithm):
     """Maximize the local model near each input direction on the unit sphere.
+
+    The NumPy implementation is a reference optimizer: it minimizes the
+    negative model value with SciPy's SLSQP method, enforces unit length as an
+    equality constraint, and supplies the model's analytic gradient. It
+    normalizes trial directions when evaluating the objective and normalizes
+    the returned direction. ``tolerance`` and ``max_iterations`` configure
+    SLSQP. ``max_angle`` is not used by this implementation.
 
     The OpenCL implementation performs Newton ascent in a two-dimensional
     tangent frame. The local model provides the gradient, while the Hessian is
     estimated from nearby gradients. If the estimated Hessian is negative
     definite, the update uses the Newton direction. Otherwise, it takes a
     fixed small gradient-ascent step. It caps the update angle at
-    ``max_step_size``, maps the candidate back to the sphere with the
+    ``max_angle``, maps the candidate back to the sphere with the
     exponential map, and backtracks until the model value increases or the
     search is exhausted. The inherited ``step_size`` attribute belongs to
     tracking and does not control the OpenCL orientation update.
@@ -373,7 +432,7 @@ class Deterministic(BaseAlgorithm):
         local_model: Model whose value is maximized for each input orientation.
         max_iterations: Maximum number of optimizer iterations per orientation.
         tolerance: SLSQP objective tolerance and OpenCL gradient-norm threshold.
-        max_step_size: Maximum OpenCL orientation-update angle, in radians.
+        max_angle: Maximum OpenCL orientation-update angle, in degrees.
     """
 
     def __init__(
@@ -381,7 +440,7 @@ class Deterministic(BaseAlgorithm):
         local_model: BaseLocalModel,
         max_iterations: int = 10,
         tolerance: float = 1e-5,
-        max_step_size: float = 0.5,
+        max_angle: float = np.rad2deg(0.5),
         step_size: float = 0.1,
     ):
         super().__init__(local_model, step_size=step_size)
@@ -392,10 +451,11 @@ class Deterministic(BaseAlgorithm):
         ):
             raise ValueError("max_iterations must be a non-negative integer.")
         _validate_finite_positive("tolerance", tolerance)
-        _validate_finite_positive("max_step_size", max_step_size)
+        if not np.isfinite(max_angle) or not 0.0 < max_angle <= 180.0:
+            raise ValueError("max_angle must be finite and in (0, 180] degrees")
         self.max_iterations = int(max_iterations)
         self.tolerance = float(tolerance)
-        self.max_step_size = float(max_step_size)
+        self.max_angle = float(max_angle)
 
     def get_source(self) -> str:
         """Return OpenCL source for the deterministic Newton update."""
@@ -404,14 +464,14 @@ class Deterministic(BaseAlgorithm):
             + """
 #include "utils/core.cl"
 
-#define ALGORITHM_ARGS float algorithm_step_size,uint max_iterations, float tolerance, float max_step_size
-#define ALGORITHM_BUILD(a) Algorithm a = {algorithm_step_size, max_iterations, tolerance, max_step_size};
+#define ALGORITHM_ARGS float algorithm_step_size,uint max_iterations, float tolerance, float max_angle_radians
+#define ALGORITHM_BUILD(a) Algorithm a = {algorithm_step_size, max_iterations, tolerance, max_angle_radians};
 
 typedef struct {
     float step_size;
     uint max_iterations;
     float tolerance;
-    float max_step_size;
+    float max_angle_radians;
 } Algorithm;
 
 float4 deterministic_gradient(float* local_model, float4 orientation)
@@ -511,9 +571,9 @@ float4 algorithm_update_orientation(
         }
 
         const float step_norm = sqrt(d1 * d1 + d2 * d2);
-        if (step_norm > algorithm.max_step_size) {
+        if (step_norm > algorithm.max_angle_radians) {
             // Limit the angular displacement for stability.
-            const float scale = algorithm.max_step_size / step_norm;
+            const float scale = algorithm.max_angle_radians / step_norm;
             d1 *= scale;
             d2 *= scale;
         }
@@ -541,7 +601,7 @@ float4 algorithm_update_orientation(
             clt.float(self.step_size),
             clt.uint(self.max_iterations),
             clt.float(self.tolerance),
-            clt.float(self.max_step_size),
+            clt.float(np.deg2rad(self.max_angle)),
         ]
 
     def update_orientation(self, local_models: np.ndarray, orientations: Orientations):

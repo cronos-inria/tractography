@@ -26,9 +26,10 @@ updated_opencl = tg.algorithm.update_orientation(
 )
 ```
 
-`step_size` scales the orientation step and defaults to `0.01`.
+`step_size` is the propagation distance in field-coordinate units, defaults to `0.01`, and also scales the orientation update.
 `gamma` scales the drift and defaults to `1.0`.
 `step_size` must be finite and positive.
+The orientation derivatives and update equations use radians internally; no angular limit is exposed by this algorithm.
 `gamma` must be finite and non-negative.
 
 ## Update rule

@@ -12,7 +12,7 @@ A concrete subclass initializes the base class with a `tg.local.BaseLocalModel` 
 - `get_args()` returns the scalar OpenCL arguments, in the order expected by the source.
 - `get_rng_seed()` provides a host seed for device-side per-work-item random-state initialization. Stateless algorithms may use the default implementation.
 
-`BaseAlgorithm` validates and stores a finite, positive `step_size` used by tracking to advance positions and enforce distance limits.
+`BaseAlgorithm` validates and stores a finite, positive `step_size` in field-coordinate units, used by tracking to advance positions and enforce distance limits.
 This requirement applies even when the orientation update itself does not use the step size.
 
 The `local_models` array contains one row of model parameters per orientation and has shape `(n_orientations, local_model.n_parameters)`.

@@ -16,7 +16,7 @@ model = tg.local.RealSymmetricSphericalHarmonics(n_parameters=45)
 algorithm = tg.algorithm.Probabilistic(
     model,
     n_samples=64,
-    max_angle=np.pi / 12,
+    max_angle=15.0,
     rng=1234,
 )
 
@@ -31,7 +31,7 @@ updated_opencl = tg.algorithm.update_orientation(
 ```
 
 `n_samples` defaults to 64 candidates per input direction.
-`max_angle` defaults to $\pi/12$ radians (15 degrees) and defines the radius of the spherical cap around the current orientation.
+`max_angle` is specified in degrees, defaults to 15 degrees, and defines the radius of the spherical cap around the current orientation.
 `rng` accepts an integer seed, a `numpy.random.Generator`, or `None`.
 The algorithm instance uses the supplied RNG to draw host seeds for OpenCL random states.
 Newly constructed instances with the same seed are reproducible when they make the same sequence of calls.
@@ -47,4 +47,4 @@ The result is a finite-candidate approximation to sampling from the local orient
 
 `tg.algorithm.update_orientation` takes one local-model parameter row for each orientation, with shapes `(n_orientations, model.n_parameters)` and `(n_orientations, 3)`, respectively.
 The output contains one normalized Cartesian direction per input row.
-The inherited `step_size` parameter defaults to `0.25` and is used by tracking to advance the streamline, not by orientation sampling.
+The inherited `step_size` parameter defaults to `0.25` in field-coordinate units and controls streamline propagation, not orientation sampling.

@@ -93,13 +93,37 @@ def test_deterministic_rejects_invalid_tolerance(tolerance):
         tg.algorithm.Deterministic(model, tolerance=tolerance)
 
 
-@pytest.mark.parametrize("max_step_size", [0.0, -1.0, np.nan, np.inf, -np.inf])
-def test_deterministic_rejects_invalid_max_step_size(max_step_size):
+@pytest.mark.parametrize("max_angle", [0.0, -1.0, 181.0, np.nan, np.inf, -np.inf])
+def test_deterministic_rejects_invalid_max_angle(max_angle):
     """Require a finite, positive OpenCL angular step cap."""
     model = tg.local.RealSymmetricSphericalHarmonics(15)
 
-    with pytest.raises(ValueError, match="max_step_size must be finite and positive"):
-        tg.algorithm.Deterministic(model, max_step_size=max_step_size)
+    with pytest.raises(ValueError, match="max_angle must be finite and in \(0, 180\] degrees"):
+        tg.algorithm.Deterministic(model, max_angle=max_angle)
+
+
+def test_deterministic_max_angle_uses_degrees():
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+    algorithm = tg.algorithm.Deterministic(model, max_angle=90.0)
+
+    assert algorithm.max_angle == 90.0
+    assert float(algorithm.get_args()[-1]) == pytest.approx(np.pi / 2.0)
+
+
+@pytest.mark.parametrize("max_angle", [-1.0, 181.0, np.nan, np.inf, -np.inf])
+def test_probabilistic_rejects_invalid_max_angle(max_angle):
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+
+    with pytest.raises(ValueError, match="max_angle must be finite and between 0 and 180 degrees"):
+        tg.algorithm.Probabilistic(model, max_angle=max_angle)
+
+
+def test_probabilistic_max_angle_uses_degrees():
+    model = tg.local.RealSymmetricSphericalHarmonics(15)
+    algorithm = tg.algorithm.Probabilistic(model, max_angle=90.0)
+
+    assert algorithm.max_angle == 90.0
+    assert float(algorithm.get_args()[-1]) == pytest.approx(np.pi / 2.0)
 
 
 def test_transport_update_orientation():
@@ -281,7 +305,7 @@ def test_diffusion_update_orientation_is_seeded_and_normalized():
 def test_probabilistic_update_samples_density_within_cap():
     """Sample directions within the cap, favoring higher local-model values."""
     n_orientations = 256
-    max_angle = 0.6
+    max_angle = 35.0
     parameters = np.tile(
         np.array([[2.0, 1.0, 1.0, 0.0, 0.0, 0.0]], dtype=np.float32),
         (n_orientations, 1),
@@ -320,5 +344,5 @@ def test_probabilistic_update_samples_density_within_cap():
     np.testing.assert_allclose(opencl_result, opencl_repeat_result)
     for result in (numpy_result, opencl_result):
         np.testing.assert_allclose(np.linalg.norm(result, axis=1), 1.0, atol=1e-5)
-        assert np.all(result[:, 0] >= np.cos(max_angle) - 1e-5)
+        assert np.all(result[:, 0] >= np.cos(np.deg2rad(max_angle)) - 1e-5)
         assert np.mean(result[:, 0]) > 0.88
