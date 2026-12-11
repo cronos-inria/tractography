@@ -17,7 +17,7 @@ def test_main_loads_images_delegates_and_saves_labels(monkeypatch, tmp_path):
     field = Nifti1Image(np.ones((2, 2, 2, 45), dtype=np.float32), np.eye(4))
     domain = Nifti1Image(np.ones((2, 2, 2), dtype=np.uint8), np.eye(4))
     segmentation = Nifti1Image(np.ones((2, 2, 2), dtype=np.uint8), np.eye(4))
-    matrix = np.array([[0.0, 3.0], [1.0, 0.0]], dtype=np.float32)
+    matrix = csr_matrix([[0.0, 3.0], [1.0, 0.0]], dtype=np.float32)
     labels = np.array([3, 8])
     algorithm = object()
     monkeypatch.setattr(
@@ -61,7 +61,7 @@ def test_main_loads_images_delegates_and_saves_labels(monkeypatch, tmp_path):
     save_sparse.assert_called_once()
     assert save_sparse.call_args.args[0] == output_path
     assert isinstance(save_sparse.call_args.args[1], csr_matrix)
-    np.testing.assert_array_equal(save_sparse.call_args.args[1].toarray(), matrix)
+    assert save_sparse.call_args.args[1] is matrix
     save_labels.assert_called_once_with(output_path.with_suffix(".labels.npy"), labels)
 
 

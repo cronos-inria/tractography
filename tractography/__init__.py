@@ -76,7 +76,7 @@ def connectome(
     minimum_streamline_length: float = 0.0,
     runtime: OpenCLRuntime | None = None,
     rng: utils.RNGInput = None,
-) -> tuple[csr_matrix | npt.NDArray, npt.NDArray]:
+) -> tuple[csr_matrix, npt.NDArray]:
     """Generate a boundary or region connectome.
 
     ``field`` may be a supported four-dimensional spatial image or an existing
@@ -85,12 +85,13 @@ def connectome(
     selected. The tracking domain defaults to nonzero image-field voxels.
 
     Without ``segmentation``, the raw directed boundary-vertex connectome is
-    returned as a sparse matrix, with vertex indices in ``labels``. When a
+    returned as a CSR matrix, with vertex indices in ``labels``. When a
     segmentation is supplied, boundary vertices are assigned to their nearest
     positive segmentation voxel within ``distance_upper_bound``. The directed
-    boundary matrix is aggregated by region without symmetrizing it. Its start
-    distribution follows the selected domain's boundary density; per-track
-    barycentric deposition is unchanged and is not multiplied by density.
+    boundary matrix is aggregated by region without symmetrizing it, and the
+    result remains a CSR matrix. Its start distribution follows the selected
+    domain's boundary density; per-track barycentric deposition is unchanged
+    and is not multiplied by density.
 
     Args:
         field: A supported 4D spatial image or a prepared spatial field.
@@ -111,6 +112,12 @@ def connectome(
             contribute to the connectome.
         runtime: Optional OpenCL runtime to reuse. One is created when omitted.
         rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
+
+    Returns:
+        A tuple containing the directed connectome as a SciPy CSR matrix and
+        its row/column labels. Without a segmentation, labels are boundary
+        vertex indices; with a segmentation, they are the positive region
+        labels.
     """
 
     if not isinstance(n_seeds, (int, np.integer)) or n_seeds < 0:
@@ -139,7 +146,7 @@ def connectome(
         labels = np.unique(seg_data[seg_data > 0])
         labels = labels[labels > 0]
         if len(labels) == 0:
-            return np.zeros((0, 0), dtype=np.float32), labels
+            return csr_matrix((0, 0), dtype=np.float32), labels
 
     if isinstance(field, SpatialImage):
         if field.ndim != 4:
@@ -191,7 +198,7 @@ def connectome(
         if not np.any(np.asanyarray(domain_image.dataobj) != 0):
             if labels is None:
                 return csr_matrix((0, 0), dtype=np.float32), np.empty(0, dtype=np.intp)
-            return np.zeros((len(labels), len(labels)), dtype=np.float32), labels
+            return csr_matrix((len(labels), len(labels)), dtype=np.float32), labels
         tracking_domain = ImageDomain(domain_image)
     else:
         raise ValueError("A domain is required when the field is not an image field.")
@@ -241,7 +248,7 @@ def connectome(
         shape=(len(labels), len(vertex_labels)),
     )
     matrix = (assignment @ boundary_matrix @ assignment.T).tocsr()
-    return matrix.toarray(), labels
+    return matrix, labels
 
 
 def tod(
