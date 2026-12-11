@@ -6,7 +6,7 @@ from typing import cast
 import nibabel as nib
 import numpy as np
 from nibabel.spatialimages import SpatialImage
-from scipy.sparse import csr_matrix, save_npz
+from scipy.sparse import save_npz
 
 import tractography as tg
 
@@ -60,7 +60,7 @@ def main(
         minimum_streamline_length=minimum_streamline_length,
         **({} if rng is None else {"rng": rng}),
     )
-    save_npz(connectome_path, csr_matrix(matrix))
+    save_npz(connectome_path, matrix)
     if segmentation is not None:
         np.save(connectome_path.with_suffix(".labels.npy"), labels)
 

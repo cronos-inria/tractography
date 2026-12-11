@@ -242,6 +242,7 @@ class TestConnectome:
             matrix, labels = tg.connectome(fod, n_seeds=1)
 
         assert matrix is directed
+        assert isinstance(matrix, csr_matrix)
         assert matrix[0, 1] == 1.0
         assert matrix[1, 0] == 0.0
         np.testing.assert_array_equal(labels, np.arange(n_vertices))
@@ -283,9 +284,32 @@ class TestConnectome:
         with patch.object(tg.tracking, "connectome", return_value=directed):
             matrix, labels = tg.connectome(fod, n_seeds=1, segmentation=segmentation)
 
+        assert isinstance(matrix, csr_matrix)
         np.testing.assert_array_equal(labels, [1, 2])
         assert matrix[0, 1] == 1.0
         assert matrix[1, 0] == 0.0
+
+    def test_empty_segmentation_returns_empty_csr(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+        segmentation = nib.Nifti1Image(np.zeros((1, 1, 1), dtype=np.int16), np.eye(4))
+
+        matrix, labels = tg.connectome(field, segmentation=segmentation)
+
+        assert isinstance(matrix, csr_matrix)
+        assert matrix.shape == (0, 0)
+        assert matrix.nnz == 0
+        assert labels.size == 0
+
+    def test_empty_field_with_segmentation_returns_labeled_csr(self):
+        field = nib.Nifti1Image(np.zeros((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+        segmentation = nib.Nifti1Image(np.array([[[4]]], dtype=np.int16), np.eye(4))
+
+        matrix, labels = tg.connectome(field, segmentation=segmentation)
+
+        assert isinstance(matrix, csr_matrix)
+        assert matrix.shape == (1, 1)
+        assert matrix.nnz == 0
+        np.testing.assert_array_equal(labels, [4])
 
     def test_without_segmentation_returns_boundary_connectome(self):
         fod, _, _ = test.data.cross()
@@ -342,8 +366,8 @@ class TestConnectome:
         assert matrix.sum() > 0
 
         # Region 1 should be connected mostly to 2. Region 3 should be connected mostly to 4.
-        assert np.argmax(matrix[0]) == 1
-        assert np.argmax(matrix[2]) == 3
+        assert np.argmax(matrix.getrow(0).toarray()) == 1
+        assert np.argmax(matrix.getrow(2).toarray()) == 3
 
     def test_cross_probabilistic(self):
         """Test that the connectivity matrix from the probabilistic algorithm has the expected shape and labels"""
@@ -376,8 +400,8 @@ class TestConnectome:
         assert matrix.sum() > 0
 
         # Region 1 should be connected mostly to 2. Region 3 should be connected mostly to 4.
-        assert np.argmax(matrix[0]) == 1
-        assert np.argmax(matrix[2]) == 3
+        assert np.argmax(matrix.getrow(0).toarray()) == 1
+        assert np.argmax(matrix.getrow(2).toarray()) == 3
 
     def test_cross_diffusion(self):
         """Test that the connectivity matrix from the diffusion algorithm has the expected shape and labels"""
@@ -401,8 +425,8 @@ class TestConnectome:
         assert matrix.shape == (4, 4)
         assert np.all(matrix.diagonal() < 0.1 * matrix.sum())
         assert matrix.sum() > 0
-        assert np.argmax(matrix[0]) == 1
-        assert np.argmax(matrix[2]) == 3
+        assert np.argmax(matrix.getrow(0).toarray()) == 1
+        assert np.argmax(matrix.getrow(2).toarray()) == 3
 
     def test_cross_transport(self):
         """Test that the connectivity matrix from the transport algorithm has the expected shape and labels"""
@@ -424,5 +448,5 @@ class TestConnectome:
         assert matrix.shape == (4, 4)
         assert np.all(matrix.diagonal() < 0.1 * matrix.sum())
         assert matrix.sum() > 0
-        assert np.argmax(matrix[0]) == 1
-        assert np.argmax(matrix[2]) == 3
+        assert np.argmax(matrix.getrow(0).toarray()) == 1
+        assert np.argmax(matrix.getrow(2).toarray()) == 3
