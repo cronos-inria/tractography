@@ -24,10 +24,10 @@ def _maximum_tracking_steps(step_size: float, maximum_streamline_length: float) 
 
 
 def tractogram(
-    algorithm: BaseAlgorithm,
-    domain: BaseDomain,
     field: BaseField,
     seeds: np.ndarray,
+    domain: BaseDomain,
+    algorithm: BaseAlgorithm,
     save_at: float = 1.0,
     maximum_streamline_length: float = 300.0,
     runtime: OpenCLRuntime | None = None,
@@ -45,15 +45,15 @@ def tractogram(
     points, including the seed.
 
     Args:
-        algorithm: Orientation-update algorithm, including the local model
-            used to interpret the field parameters.
-        domain: Region in which tracking is allowed to continue.
         field: Spatial field of local-model parameters. Its parameter count
             must match ``algorithm.local_model.n_parameters``.
         seeds: Array with shape ``(n_seeds, 8)`` containing homogeneous
             positions ``(x, y, z, 1)`` and directions ``(dx, dy, dz, 0)``.
             Directions are normalized before tracking, and positions are
             interpreted in the coordinate system used by the domain and field.
+        domain: Region in which tracking is allowed to continue.
+        algorithm: Orientation-update algorithm, including the local model
+            used to interpret the field parameters.
         save_at: Distance interval between saved streamline points, in the
             coordinate units used by the inputs. Defaults to ``1.0``.
         maximum_streamline_length: Maximum propagation distance for each
@@ -235,11 +235,11 @@ def tractogram(
 
 
 def tod(
-    algorithm: BaseAlgorithm,
-    domain: BaseDomain,
     field: BaseField,
-    image: SpatialImage,
     n_seeds: int,
+    domain: BaseDomain,
+    algorithm: BaseAlgorithm,
+    image: SpatialImage,
     maximum_streamline_length: float = 300.0,
     runtime: OpenCLRuntime | None = None,
     *,
@@ -258,11 +258,11 @@ def tod(
     ``image``. By default, each nonempty voxel is normalized to unit integral.
 
     Args:
-        algorithm: Orientation-update algorithm and local model.
-        domain: Tracking domain and boundary used for seed generation.
         field: Spatial field of local-model parameters.
-        image: Three-dimensional image describing the output grid and affine.
         n_seeds: Number of boundary-seeded tracks to generate.
+        domain: Tracking domain and boundary used for seed generation.
+        algorithm: Orientation-update algorithm and local model.
+        image: Three-dimensional image describing the output grid and affine.
         rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
         maximum_streamline_length: Maximum propagation distance, in the
             coordinate units used by the domain and field. Limits this track
@@ -496,10 +496,10 @@ def tod(
 
 
 def connectome(
-    algorithm: BaseAlgorithm,
-    domain: BaseDomain,
     field: BaseField,
     n_seeds: int,
+    domain: BaseDomain,
+    algorithm: BaseAlgorithm,
     maximum_streamline_length: float = 300.0,
     minimum_streamline_length: float = 0.0,
     runtime: OpenCLRuntime | None = None,
@@ -520,10 +520,10 @@ def connectome(
     ``domain.boundary.vertices`` in their existing order.
 
     Args:
-        algorithm: Orientation-update algorithm for the local field model.
-        domain: Tracking domain and boundary surface used for seed generation.
         field: Spatial local-model field.
         n_seeds: Number of boundary-seeded tracks to generate.
+        domain: Tracking domain and boundary surface used for seed generation.
+        algorithm: Orientation-update algorithm for the local field model.
         rng: Integer seed, NumPy generator, or ``None`` for boundary sampling.
         maximum_streamline_length: Maximum propagation distance, in the
             coordinate units used by the domain and field. Limits this track

@@ -86,8 +86,8 @@ class TestTOD:
             )
 
         assert result is result_image
-        assert isinstance(run_tod.call_args.args[1], tg.domain.Image)
-        np.testing.assert_array_equal(run_tod.call_args.args[1].values, 1)
+        assert isinstance(run_tod.call_args.args[2], tg.domain.Image)
+        np.testing.assert_array_equal(run_tod.call_args.args[2].values, 1)
         assert run_tod.call_args.kwargs["normalize"] is False
         assert run_tod.call_args.kwargs["symmetric"] is True
         assert run_tod.call_args.kwargs["minimum_streamline_length"] == 1.25
@@ -114,8 +114,8 @@ class TestTOD:
             result = tg.tod(field, domain=domain, algorithm=algorithm, n_seeds=1)
 
         assert result is result_image
-        assert isinstance(run_tod.call_args.args[2], tg.field.Image)
-        assert run_tod.call_args.args[3].shape == (1, 1, 1)
+        assert isinstance(run_tod.call_args.args[0], tg.field.Image)
+        assert run_tod.call_args.args[4].shape == (1, 1, 1)
 
     def test_tod_asymmetric_empty_domain_has_81_coefficients(self):
         """The public empty-domain shortcut preserves the requested layout."""
@@ -139,11 +139,11 @@ class TestTractography:
         algorithm = tg.algorithm.Transport(tg.local.RealSymmetricSphericalHarmonics(1))
         bad_homogeneous = np.zeros((1, 8), dtype=np.float32)
         with pytest.raises(ValueError, match="homogeneous values"):
-            tg.tracking.tractogram(algorithm, domain, field, bad_homogeneous)
+            tg.tracking.tractogram(field, bad_homogeneous, domain, algorithm)
 
         zero_direction = np.array([[0, 0, 0, 1, 0, 0, 0, 0]], dtype=np.float32)
         with pytest.raises(ValueError, match="non-zero"):
-            tg.tracking.tractogram(algorithm, domain, field, zero_direction)
+            tg.tracking.tractogram(field, zero_direction, domain, algorithm)
 
     def test_image_default_algorithm_and_boundary_seeds(self):
         fod, _, _ = test.data.cross()
@@ -192,8 +192,8 @@ class TestTractography:
                 minimum_streamline_length=0.25,
             )
 
-        assert isinstance(run_tracking.call_args.args[1], tg.domain.Image)
-        np.testing.assert_array_equal(run_tracking.call_args.args[1].values, 1)
+        assert isinstance(run_tracking.call_args.args[2], tg.domain.Image)
+        np.testing.assert_array_equal(run_tracking.call_args.args[2].values, 1)
         assert run_tracking.call_args.kwargs["minimum_streamline_length"] == 0.25
 
     def test_public_tractogram_rejects_six_column_seed_arrays(self):
@@ -251,7 +251,7 @@ class TestConnectome:
         spatial_domain = MGHImage(np.ones((1, 1, 1), dtype=np.uint8), np.eye(4))
         algorithm = tg.algorithm.Transport(tg.local.DiffusionTensorImaging())
 
-        def fake_connectome(_algorithm, domain, *_args, **_kwargs):
+        def fake_connectome(_field, _n_seeds, domain, _algorithm, **_kwargs):
             n_vertices = len(domain.boundary.vertices)
             return csr_matrix((n_vertices, n_vertices), dtype=np.float32)
 
@@ -260,7 +260,7 @@ class TestConnectome:
         ) as run_connectome:
             tg.connectome(field, n_seeds=1, domain=spatial_domain, algorithm=algorithm)
 
-        assert isinstance(run_connectome.call_args.args[1], tg.domain.Image)
+        assert isinstance(run_connectome.call_args.args[2], tg.domain.Image)
 
     def test_segmentation_aggregation_preserves_directionality(self):
         fod = MGHImage(np.ones((2, 1, 1, 6), dtype=np.float32), np.eye(4))
