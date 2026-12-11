@@ -102,7 +102,7 @@ def _probabilistic(algorithm, local_models, orientations):
     tangent2 = np.cross(unit_orientations, tangent1)
 
     random_values = algorithm._rng.random((n_orientations, algorithm.n_samples, 2))
-    cos_max_angle = np.cos(algorithm.max_angle)
+    cos_max_angle = np.cos(np.deg2rad(algorithm.max_angle))
     cos_angles = 1.0 - random_values[:, :, 0] * (1.0 - cos_max_angle)
     sin_angles = np.sqrt(np.maximum(0.0, 1.0 - cos_angles**2))
     azimuths = 2.0 * np.pi * random_values[:, :, 1]
