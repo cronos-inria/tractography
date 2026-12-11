@@ -47,6 +47,56 @@ def test_tractogram_tracks_seed_until_leaving_domain():
     np.testing.assert_array_equal(result.affine_to_rasmm, np.eye(4))
 
 
+def test_custom_algorithm_exposes_step_size_in_kernel_contract():
+    """Tracking uses the custom algorithm's struct step size for movement."""
+
+    class FixedOrientation(tg.algorithm.BaseAlgorithm):
+        def get_source(self):
+            return self.local_model.get_source() + """
+#define ALGORITHM_ARGS float algorithm_step_size
+#define ALGORITHM_BUILD(a) Algorithm a = {algorithm_step_size};
+typedef struct { float step_size; } Algorithm;
+float4 algorithm_update_orientation(
+    Algorithm algorithm, float* local_model, float4 orientation, uint2* rng_state)
+{
+    return orientation;
+}
+"""
+
+        def get_args(self):
+            return [np.float32(self.step_size)]
+
+        def update_orientation(self, local_models, orientations):
+            return orientations
+
+    affine = np.diag([0.1, 0.1, 0.1, 1.0])
+    domain = tg.domain.Image(
+        Nifti1Image(np.ones((1, 1, 1), dtype=np.uint8), affine)
+    )
+    field_data = np.zeros((1, 1, 1, 15), dtype=np.float32)
+    field_data[..., 0] = 1.0
+    field = tg.field.Image(Nifti1Image(field_data, affine))
+    algorithm = FixedOrientation(
+        tg.local.RealSymmetricSphericalHarmonics(15), step_size=0.25
+    )
+    seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
+
+    result = tg.tracking.tractogram(
+        algorithm,
+        domain,
+        field,
+        seeds,
+        save_at=0.25,
+        maximum_streamline_length=0.25,
+        minimum_streamline_length=0.25,
+    )
+
+    assert len(result.streamlines) == 1
+    np.testing.assert_allclose(
+        result.streamlines[0], [[0, 0, 0], [0.25, 0, 0]], atol=1e-6
+    )
+
+
 def test_tractogram_rejects_incompatible_local_model_and_field():
     """Reject fields whose parameter count differs from the local model."""
     domain = tg.domain.Image(Nifti1Image(np.ones((1, 1, 1)), np.eye(4)))

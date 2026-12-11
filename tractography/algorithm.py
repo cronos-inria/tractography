@@ -37,7 +37,14 @@ def _validate_finite_positive(name: str, value: float) -> None:
 
 
 class BaseAlgorithm(ABC):
-    """Abstract interface for algorithms that update orientations."""
+    """Abstract interface for orientation updates and tracking step size.
+
+    Tracking kernels use ``step_size`` to advance positions and enforce
+    distance limits, independently of whether the orientation update uses it.
+    A concrete OpenCL implementation must therefore expose a ``float
+    step_size`` member in its ``Algorithm`` struct and pass the matching value
+    through its first ``ALGORITHM_ARGS`` entry and ``get_args()`` result.
+    """
 
     def __init__(self, local_model: BaseLocalModel, step_size: float = 1.0):
         """Initialize shared state for an orientation-update algorithm.
