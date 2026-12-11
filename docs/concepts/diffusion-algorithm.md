@@ -32,6 +32,7 @@ updated_opencl = tg.algorithm.update_orientation(
 ```
 
 `step_size`, `gamma`, and `noise_variance` default to `0.001`, `1.0`, and `0.1`, respectively.
+`step_size` is the propagation distance in field-coordinate units and also supplies the integration step in the diffusion update.
 `rng` accepts an integer seed, a `numpy.random.Generator`, or `None`.
 The algorithm instance uses the supplied RNG to draw host seeds for OpenCL work-item random states.
 Newly constructed instances with the same seed are reproducible when they make the same sequence of calls.
@@ -56,6 +57,7 @@ $$
 $$
 
 where $\Delta t$ is `step_size` and $\sigma^2$ is `noise_variance`.
+The angular derivatives and tangent updates use radians internally, while public angle-limit parameters use degrees.
 `gamma` and `noise_variance` must be finite and non-negative.
 When `noise_variance` is zero, the implementation omits the random draws and uses a zero noise term.
 

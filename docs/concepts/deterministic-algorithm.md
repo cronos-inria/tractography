@@ -26,10 +26,12 @@ updated_opencl = tg.algorithm.update_orientation(
 ```
 
 The default iteration limit is 10 and the tolerance is `1e-5`.
-The OpenCL update angle is capped at 0.5 radians by default.
-Set these options with `max_iterations`, `tolerance`, and `max_step_size`, respectively.
-`max_iterations` must be a non-negative integer, and `tolerance` and `max_step_size` must be finite and positive.
-The inherited `step_size` attribute is used by tracking to advance the streamline and is not used by either orientation update.
+The OpenCL update angle is capped at approximately 28.65 degrees by default, equivalent to the previous 0.5-radian cap.
+Angle limits use degrees throughout the public API, and `max_angle` is the shared parameter name for probabilistic and deterministic orientation limits.
+Set the iteration and optimizer options with `max_iterations`, `tolerance`, and `max_angle`.
+`max_iterations` must be a non-negative integer, `tolerance` must be finite and positive, and `max_angle` must be in `(0, 180]` degrees.
+The NumPy implementation uses `max_iterations` and `tolerance`; `max_angle` only affects OpenCL.
+The inherited `step_size` attribute is a propagation distance in field-coordinate units and is not used by either orientation update.
 
 ## Update rule
 
@@ -37,9 +39,9 @@ The production OpenCL update builds a tangent frame at the current orientation a
 The model's azimuthal derivative is already divided by $\sin(\theta)$, so it multiplies the unit azimuth tangent directly.
 OpenCL estimates the Hessian by finite differences of the gradient at nearby directions.
 When the Hessian is negative definite, it uses the Newton-ascent direction. Otherwise it uses a fixed small gradient-ascent step.
-It limits the angular update using `max_step_size`, applies the spherical exponential map, and backtracks to accept only a step that increases the model value.
+It limits the angular update using `max_angle`, converts the degree value to radians internally, applies the spherical exponential map, and backtracks to accept only a step that increases the model value.
 The test-only CPU reference minimizes the negative model value with SciPy's SLSQP optimizer, constrains directions to unit length, and supplies the analytic gradient from the local model.
-It is algorithmically distinct from OpenCL, but both approaches seek a nearby local maximum.
+The two implementations are algorithmically distinct, but both seek a nearby local maximum for each corresponding model and input orientation.
 
 The OpenCL update is performed independently for each matching row of `local_models` and `orientations`.
 The CPU reference implementation is maintained in the test suite and is not part of the production API.
