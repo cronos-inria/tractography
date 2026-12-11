@@ -197,10 +197,10 @@ def connectome(
         raise ValueError("A domain is required when the field is not an image field.")
 
     boundary_matrix = tracking.connectome(
-        tracking_algorithm,
-        tracking_domain,
         tracking_field,
         n_seeds,
+        tracking_domain,
+        tracking_algorithm,
         maximum_streamline_length=maximum_streamline_length,
         minimum_streamline_length=minimum_streamline_length,
         runtime=runtime,
@@ -412,11 +412,11 @@ def tod(
         raise ValueError("Could not infer a tracking domain from the field.")
 
     return tracking.tod(
-        tracking_algorithm,
-        tracking_domain,
         tracking_field,
-        image_grid,
         n_seeds,
+        tracking_domain,
+        tracking_algorithm,
+        image_grid,
         maximum_streamline_length=maximum_streamline_length,
         minimum_streamline_length=minimum_streamline_length,
         runtime=runtime,
@@ -602,10 +602,10 @@ def tractogram(
     streamlines = []
     for start in range(0, len(seeds), batch_size):
         result = tracking.tractogram(
-            tracking_algorithm,
-            tracking_domain,
             tracking_field,
             seeds[start : start + batch_size],
+            tracking_domain,
+            tracking_algorithm,
             save_at=save_at,
             maximum_streamline_length=maximum_streamline_length,
             runtime=runtime,

@@ -270,7 +270,7 @@ def test_trx_output_is_written_incrementally(monkeypatch, tmp_path):
     batch_sizes = []
     minimum_lengths = []
 
-    def fake_track(_algorithm, _domain, _field, batch, **kwargs):
+    def fake_track(_field, batch, _domain, _algorithm, **kwargs):
         batch_sizes.append(len(batch))
         minimum_lengths.append(kwargs["minimum_streamline_length"])
         return Tractogram(

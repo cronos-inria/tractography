@@ -324,7 +324,7 @@ def test_tetrahedral_domain_is_accepted_by_tracking():
     seeds = np.array([[0.5, 0.5, 0.5, 1, 1, 0, 0, 0]], dtype=np.float32)
 
     result = tg.tracking.tractogram(
-        algorithm, domain, field, seeds, save_at=0.1, maximum_streamline_length=0.5
+        field, seeds, domain, algorithm, save_at=0.1, maximum_streamline_length=0.5
     )
     assert len(result.streamlines) == 1
     assert len(result.streamlines[0]) >= 2

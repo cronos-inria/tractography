@@ -78,6 +78,9 @@ The CLI supports the same output layout with `--asymmetric` and retains normaliz
 
 `tractography.tracking.tractogram` is a lower-level OpenCL function for combining a `BaseAlgorithm`, `BaseDomain`, `BaseField`, and seed array directly.
 Unlike `tg.tractogram`, it does not adapt image inputs, and it accepts only canonical eight-column seed arrays.
+Its positional order follows the public API: `field`, `seeds`, `domain`, then `algorithm`.
+The low-level TOD and connectome functions likewise begin with `field`, `n_seeds`, `domain`, and `algorithm`.
+Low-level TOD additionally requires the output-grid `image` as its fifth positional argument, while `tg.tod` derives that grid from its field or domain.
 
 The `seeds` argument must have shape `(n_seeds, 8)`.
 Rows contain homogeneous positions `(x, y, z, 1)` and directions `(dx, dy, dz, 0)`.
@@ -97,7 +100,7 @@ For example, after constructing compatible `algorithm`, `domain`, and `field` ob
 ```python
 from tractography.tracking import tractogram as track
 
-result = track(algorithm, domain, field, seeds, save_at=1.0)
+result = track(field, seeds, domain, algorithm, save_at=1.0)
 ```
 
 This lower-level function creates a runtime when omitted. Pass `runtime=` to reuse an existing `tg.opencl.OpenCLRuntime`.

@@ -13,10 +13,10 @@ def test_tractogram_empty_seeds_returns_empty_tractogram():
     field = tg.field.Image(Nifti1Image(np.ones((1, 1, 1, 1)), np.eye(4)))
     algorithm = tg.algorithm.Transport(tg.local.RealSymmetricSphericalHarmonics(1))
     result = tractogram(
-        algorithm,
-        domain,
         field,
         np.empty((0, 8), dtype=np.float32),
+        domain,
+        algorithm,
     )
 
     assert len(result.streamlines) == 0
@@ -36,7 +36,7 @@ def test_tractogram_tracks_seed_until_leaving_domain():
     algorithm = tg.algorithm.Transport(local_model, step_size=1.0, gamma=0.0)
     seeds = np.array([[0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0]], dtype=np.float32)
 
-    result = tractogram(algorithm, domain, field, seeds)
+    result = tractogram(field, seeds, domain, algorithm)
 
     assert len(result.streamlines) == 1
     np.testing.assert_allclose(
@@ -82,10 +82,10 @@ float4 algorithm_update_orientation(
     seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
 
     result = tg.tracking.tractogram(
-        algorithm,
-        domain,
         field,
         seeds,
+        domain,
+        algorithm,
         save_at=0.25,
         maximum_streamline_length=0.25,
         minimum_streamline_length=0.25,
@@ -105,10 +105,10 @@ def test_tractogram_rejects_incompatible_local_model_and_field():
 
     with np.testing.assert_raises_regex(ValueError, "15 != 1"):
         tractogram(
-            algorithm,
-            domain,
             field,
             np.empty((0, 8), dtype=np.float32),
+            domain,
+            algorithm,
         )
 
 
@@ -124,10 +124,10 @@ def test_tractogram_rejects_save_interval_smaller_than_step_size():
         ValueError, "save_at must be greater than or equal to algorithm.step_size"
     ):
         tractogram(
-            algorithm,
-            domain,
             field,
             np.empty((0, 8), dtype=np.float32),
+            domain,
+            algorithm,
             save_at=0.1,
         )
 
@@ -155,10 +155,10 @@ def test_tractogram_rejects_maximum_length_smaller_than_save_interval():
 
     with np.testing.assert_raises_regex(ValueError, error_message):
         tractogram(
-            algorithm,
-            domain,
             field,
             seeds,
+            domain,
+            algorithm,
             save_at=1.0,
             maximum_streamline_length=0.5,
         )
@@ -190,10 +190,10 @@ def test_tractogram_respects_save_interval_and_step_limit():
     seeds = np.array([[0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0]], dtype=np.float32)
 
     result = tractogram(
-        algorithm,
-        domain,
         field,
         seeds,
+        domain,
+        algorithm,
         save_at=0.5,
         maximum_streamline_length=3.0,
     )
@@ -253,10 +253,10 @@ def test_tractogram_minimum_length_uses_propagated_distance():
     seeds = np.array([[0, 0, 0, 1, 1, 0, 0, 0]], dtype=np.float32)
 
     result = tg.tracking.tractogram(
-        algorithm,
-        domain,
         field,
         seeds,
+        domain,
+        algorithm,
         save_at=1.0,
         maximum_streamline_length=1.0,
         minimum_streamline_length=0.1,
@@ -266,10 +266,10 @@ def test_tractogram_minimum_length_uses_propagated_distance():
     assert len(result.streamlines[0]) == 1
 
     rejected = tg.tracking.tractogram(
-        algorithm,
-        domain,
         field,
         seeds,
+        domain,
+        algorithm,
         save_at=1.0,
         maximum_streamline_length=1.0,
         minimum_streamline_length=0.3,
@@ -292,7 +292,7 @@ def test_tractogram_accepts_diffusion_algorithm():
     )
     seeds = np.array([[0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0]], dtype=np.float32)
 
-    result = tractogram(algorithm, domain, field, seeds)
+    result = tractogram(field, seeds, domain, algorithm)
 
     assert len(result.streamlines) == 1
     np.testing.assert_allclose(
@@ -318,11 +318,11 @@ def test_tod_accumulates_boundary_seeded_track_orientations():
     )
 
     result = tg.tracking.tod(
-        algorithm,
-        domain,
         field,
-        description,
         n_seeds=16,
+        domain=domain,
+        algorithm=algorithm,
+        image=description,
         maximum_streamline_length=0.3,
         rng=1234,
     )
@@ -335,11 +335,11 @@ def test_tod_accumulates_boundary_seeded_track_orientations():
     )
 
     raw_result = tg.tracking.tod(
-        algorithm,
-        domain,
         field,
-        description,
         n_seeds=16,
+        domain=domain,
+        algorithm=algorithm,
+        image=description,
         maximum_streamline_length=0.3,
         rng=1234,
         normalize=False,
@@ -365,7 +365,12 @@ def test_tod_zero_seeds_returns_empty_image_without_opencl():
 
     for normalize in (True, False):
         result = tg.tracking.tod(
-            algorithm, domain, field, description, n_seeds=0, normalize=normalize
+            field,
+            n_seeds=0,
+            domain=domain,
+            algorithm=algorithm,
+            image=description,
+            normalize=normalize,
         )
 
         assert result.shape == (2, 1, 1, 45)
@@ -384,11 +389,11 @@ def test_tod_asymmetric_shape_normalization_and_empty_paths():
     )
 
     normalized = tg.tracking.tod(
-        algorithm,
-        domain,
         field,
-        description,
         n_seeds=16,
+        domain=domain,
+        algorithm=algorithm,
+        image=description,
         maximum_streamline_length=0.3,
         rng=1234,
         symmetric=False,
@@ -400,11 +405,11 @@ def test_tod_asymmetric_shape_normalization_and_empty_paths():
     )
 
     raw = tg.tracking.tod(
-        algorithm,
-        domain,
         field,
-        description,
         n_seeds=16,
+        domain=domain,
+        algorithm=algorithm,
+        image=description,
         maximum_streamline_length=0.3,
         rng=1234,
         normalize=False,
@@ -415,11 +420,11 @@ def test_tod_asymmetric_shape_normalization_and_empty_paths():
 
     for n_seeds, maximum_length in ((0, 0.3), (2, 0.0)):
         empty = tg.tracking.tod(
-            algorithm,
-            domain,
             field,
-            description,
             n_seeds=n_seeds,
+            domain=domain,
+            algorithm=algorithm,
+            image=description,
             maximum_streamline_length=maximum_length,
             symmetric=False,
         )
@@ -444,11 +449,11 @@ def test_tod_minimum_length_filters_tracks_by_propagated_distance():
     )
 
     result = tg.tracking.tod(
-        algorithm,
-        domain,
         field,
-        description,
         n_seeds=8,
+        domain=domain,
+        algorithm=algorithm,
+        image=description,
         maximum_streamline_length=2.0,
         minimum_streamline_length=2.0,
         rng=1234,
@@ -471,10 +476,10 @@ def test_connectome_returns_piecewise_linear_boundary_matrix():
     )
 
     matrix = tg.tracking.connectome(
-        algorithm,
-        domain,
         field,
         n_seeds=16,
+        domain=domain,
+        algorithm=algorithm,
         maximum_streamline_length=2.0,
     )
 
@@ -504,11 +509,11 @@ def test_tod_and_connectome_respect_boundary_density():
     )
 
     tod_image = tg.tracking.tod(
-        algorithm,
-        domain,
         field,
-        Nifti1Image(np.zeros((5, 1, 1), dtype=np.float32), np.eye(4)),
         n_seeds=64,
+        domain=domain,
+        algorithm=algorithm,
+        image=Nifti1Image(np.zeros((5, 1, 1), dtype=np.float32), np.eye(4)),
         maximum_streamline_length=0.3,
         rng=90210,
     )
@@ -517,10 +522,10 @@ def test_tod_and_connectome_respect_boundary_density():
     assert np.all(tod_values[4] == 0.0)
 
     matrix = tg.tracking.connectome(
-        algorithm,
-        domain,
         field,
         n_seeds=64,
+        domain=domain,
+        algorithm=algorithm,
         maximum_streamline_length=2.0,
         rng=90210,
     )
@@ -536,7 +541,9 @@ def test_connectome_zero_seeds_returns_empty_csr_without_opencl():
     field = tg.field.Image(Nifti1Image(np.zeros((1, 1, 1, 15)), np.eye(4)))
     algorithm = tg.algorithm.Transport(tg.local.RealSymmetricSphericalHarmonics(15))
 
-    matrix = tg.tracking.connectome(algorithm, domain, field, n_seeds=0)
+    matrix = tg.tracking.connectome(
+        field, n_seeds=0, domain=domain, algorithm=algorithm
+    )
 
     assert isinstance(matrix, csr_matrix)
     assert matrix.shape == (len(domain.boundary.vertices),) * 2

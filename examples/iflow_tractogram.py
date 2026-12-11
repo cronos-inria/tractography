@@ -54,10 +54,10 @@ def main(output_path: Path = Path("iflow-tractogram.tck")) -> Path:
     # the smaller internal integration steps used by the algorithm. This
     # low-level function requires an available OpenCL runtime.
     result = tg.tracking.tractogram(
-        algorithm,
-        domain,
         field,
         seeds,
+        domain,
+        algorithm,
         save_at=1.0,
         maximum_streamline_length=300.0,
     )

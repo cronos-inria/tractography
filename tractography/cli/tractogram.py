@@ -172,10 +172,10 @@ def _write_trx_batches(
         for start in range(0, len(seeds), batch_size):
             batch = seeds[start : start + batch_size]
             result = tg.tracking.tractogram(
-                tracking_algorithm,
-                tracking_domain,
                 tracking_field,
                 batch,
+                tracking_domain,
+                tracking_algorithm,
                 save_at=save_at,
                 maximum_streamline_length=maximum_streamline_length,
                 minimum_streamline_length=minimum_streamline_length,
