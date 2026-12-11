@@ -12,6 +12,9 @@ A concrete subclass initializes the base class with a `tg.local.BaseLocalModel` 
 - `get_args()` returns the scalar OpenCL arguments, in the order expected by the source.
 - `get_rng_seed()` provides a host seed for device-side per-work-item random-state initialization. Stateless algorithms may use the default implementation.
 
+`BaseAlgorithm` validates and stores a finite, positive `step_size` used by tracking to advance positions and enforce distance limits.
+This requirement applies even when the orientation update itself does not use the step size.
+
 The `local_models` array contains one row of model parameters per orientation and has shape `(n_orientations, local_model.n_parameters)`.
 The `orientations` array has shape `(n_orientations, 3)`, with Cartesian directions in each row.
 The OpenCL update returns updated directions with the same shape.
@@ -25,6 +28,10 @@ The OpenCL source returned by `get_source()` is combined with a generated kernel
 - `ALGORITHM_BUILD(a)` constructs the algorithm state named `a` from those arguments.
 - `Algorithm` is the state type used by the update function.
 - `algorithm_update_orientation(Algorithm, float*, float4, uint2*)` returns the updated `float4` orientation for one local model. The pointer refers to that work item's private RNG state and may be unused by stateless algorithms.
+
+The `Algorithm` struct must include a `float step_size` member because the generated tracking kernels access `algorithm.step_size` for propagation and distance accounting.
+Declare the corresponding scalar as the first entry in `ALGORITHM_ARGS`, initialize the struct member in `ALGORITHM_BUILD(a)`, and return the same value as the first item from `get_args()`.
+Keep these declarations aligned even if the orientation-update function does not read `algorithm.step_size`.
 
 The order and types returned by `get_args()` must match `ALGORITHM_ARGS`.
 The generated kernels append a `uint` RNG seed and initialize a private state for each work item before calling the update function.
