@@ -117,6 +117,21 @@ class TestTOD:
         assert isinstance(run_tod.call_args.args[0], tg.field.Image)
         assert run_tod.call_args.args[4].shape == (1, 1, 1)
 
+    def test_six_coefficient_field_defaults_to_dti(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+        result_image = nib.Nifti1Image(
+            np.zeros((1, 1, 1, 45), dtype=np.float32), np.eye(4)
+        )
+
+        with patch.object(tg.tracking, "tod", return_value=result_image) as run_tod:
+            result = tg.tod(field, n_seeds=0)
+
+        assert result is result_image
+        assert isinstance(
+            run_tod.call_args.args[3].local_model,
+            tg.local.DiffusionTensorImaging,
+        )
+
     def test_tod_asymmetric_empty_domain_has_81_coefficients(self):
         """The public empty-domain shortcut preserves the requested layout."""
         field_data = np.ones((2, 2, 2, 45), dtype=np.float32)
@@ -318,18 +333,6 @@ class TestConnectome:
         first = np.flatnonzero(vertex_labels == 1)[0]
         second = np.flatnonzero(vertex_labels == 2)[0]
         directed = csr_matrix(
-
-    def test_six_coefficient_field_defaults_to_dti(self):
-        field = nib.Nifti1Image(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
-        result_image = nib.Nifti1Image(
-            np.zeros((1, 1, 1, 45), dtype=np.float32), np.eye(4)
-        )
-
-        with patch.object(tg.tracking, "tod", return_value=result_image) as run_tod:
-            result = tg.tod(field, n_seeds=0)
-
-        assert result is result_image
-        assert isinstance(run_tod.call_args.args[3].local_model, tg.local.DiffusionTensorImaging)
             ([1.0], ([first], [second])),
             shape=(len(vertex_labels), len(vertex_labels)),
         )

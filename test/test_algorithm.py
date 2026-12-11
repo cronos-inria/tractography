@@ -98,7 +98,9 @@ def test_deterministic_rejects_invalid_max_angle(max_angle):
     """Require a finite, positive OpenCL angular step cap."""
     model = tg.local.RealSymmetricSphericalHarmonics(15)
 
-    with pytest.raises(ValueError, match="max_angle must be finite and in \(0, 180\] degrees"):
+    with pytest.raises(
+        ValueError, match=r"max_angle must be finite and in \(0, 180\] degrees"
+    ):
         tg.algorithm.Deterministic(model, max_angle=max_angle)
 
 
