@@ -6,6 +6,7 @@ import tractography.opencl as opencl
 from tractography.opencl import BufferAccess, OpenCLRuntime
 
 
+@pytest.mark.filterwarnings("ignore::pyopencl.CompilerWarning")
 def test_runtime_builds_template_programs_and_requires_all_values(
     tmp_path, monkeypatch
 ):
@@ -33,6 +34,7 @@ def test_runtime_rejects_queue_from_another_context():
         OpenCLRuntime(context=other_context, queue=runtime.queue)
 
 
+@pytest.mark.filterwarnings("ignore::pyopencl.CompilerWarning")
 def test_runtime_quotes_packaged_include_path_with_spaces(tmp_path, monkeypatch):
     """Build a program when the packaged include directory contains spaces."""
     kernel_dir = tmp_path / "kernel resources"

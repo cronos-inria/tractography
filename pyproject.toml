@@ -17,7 +17,7 @@ authors = [
 	{name = "Samuel Deslauriers-Gauthier", email = "samuel.deslauriers-gauthier@inria.fr"},
 	{name = "Romain Veltz", email = "romain.veltz@inria.fr"},
 ]
-version = "0.5.1"
+version = "0.6.0"
 readme = "README.rst"
 description = "Python tools for generating streamlines from diffusion MRI data."
 license = "MIT"
