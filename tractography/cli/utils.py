@@ -10,6 +10,7 @@ type DomainInput = SpatialImage | tg.domain.BaseDomain
 
 DEFAULT_N_SEEDS = 1_000_000
 DEFAULT_ALGORITHM = tg.algorithm.Algorithm.TRANSPORT
+DEFAULT_MODEL = "auto"
 
 
 _N_SEEDS_HELP = f"""
@@ -25,6 +26,20 @@ def add_algorithm_argument(parser: argparse.ArgumentParser):
         default=DEFAULT_ALGORITHM,
         choices=list(tg.algorithm.Algorithm),
         help=f"tracking algorithm (default: {DEFAULT_ALGORITHM})",
+    )
+
+
+def add_model_argument(parser: argparse.ArgumentParser) -> None:
+    """Add the shared local-model selection argument to a parser."""
+    parser.add_argument(
+        "--model",
+        choices=("auto", "dti", "sh"),
+        default=DEFAULT_MODEL,
+        help=(
+            "local model: auto selects six coefficients as DTI and recognizes "
+            "supported SH counts, dti selects a tensor, and sh selects real "
+            "symmetric spherical harmonics (default: auto)"
+        ),
     )
 
 

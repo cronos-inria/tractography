@@ -132,6 +132,39 @@ class TestTOD:
 class TestTractography:
     """Test the tg.tractogram function"""
 
+    def test_six_coefficient_field_defaults_to_dti(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+
+        result = tg.tractogram(field, seeds=0)
+
+        assert isinstance(result, nib.streamlines.Tractogram)
+
+    def test_explicit_sh_model_resolves_ambiguous_field(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+
+        result = tg.tractogram(field, seeds=0, model="sh")
+
+        assert isinstance(result, nib.streamlines.Tractogram)
+
+    def test_explicit_algorithm_uses_its_local_model_for_other_sh_counts(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 15), dtype=np.float32), np.eye(4))
+        algorithm = tg.algorithm.Transport(
+            tg.local.RealSymmetricSphericalHarmonics(15)
+        )
+
+        result = tg.tractogram(field, seeds=0, algorithm=algorithm)
+
+        assert isinstance(result, nib.streamlines.Tractogram)
+
+    def test_model_cannot_be_combined_with_explicit_algorithm(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 15), dtype=np.float32), np.eye(4))
+        algorithm = tg.algorithm.Transport(
+            tg.local.RealSymmetricSphericalHarmonics(15)
+        )
+
+        with pytest.raises(ValueError, match="model cannot be combined"):
+            tg.tractogram(field, seeds=0, algorithm=algorithm, model="sh")
+
     def test_low_level_tracker_rejects_invalid_seed_arrays(self):
         """Seed arrays require valid homogeneous values and nonzero directions."""
         domain = tg.domain.Image(nib.Nifti1Image(np.ones((1, 1, 1)), np.eye(4)))
@@ -263,6 +296,14 @@ class TestConnectome:
 
         assert isinstance(run_connectome.call_args.args[2], tg.domain.Image)
 
+    def test_six_coefficient_field_defaults_to_dti(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+
+        with patch.object(tg.tracking, "connectome", return_value=csr_matrix((0, 0))) as run:
+            tg.connectome(field, n_seeds=0)
+
+        assert isinstance(run.call_args.args[3].local_model, tg.local.DiffusionTensorImaging)
+
     def test_segmentation_aggregation_preserves_directionality(self):
         fod = MGHImage(np.ones((2, 1, 1, 6), dtype=np.float32), np.eye(4))
         segmentation_data = np.array([[[1]], [[2]]], dtype=np.int16)
@@ -277,12 +318,26 @@ class TestConnectome:
         first = np.flatnonzero(vertex_labels == 1)[0]
         second = np.flatnonzero(vertex_labels == 2)[0]
         directed = csr_matrix(
+
+    def test_six_coefficient_field_defaults_to_dti(self):
+        field = nib.Nifti1Image(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+        result_image = nib.Nifti1Image(
+            np.zeros((1, 1, 1, 45), dtype=np.float32), np.eye(4)
+        )
+
+        with patch.object(tg.tracking, "tod", return_value=result_image) as run_tod:
+            result = tg.tod(field, n_seeds=0)
+
+        assert result is result_image
+        assert isinstance(run_tod.call_args.args[3].local_model, tg.local.DiffusionTensorImaging)
             ([1.0], ([first], [second])),
             shape=(len(vertex_labels), len(vertex_labels)),
         )
 
         with patch.object(tg.tracking, "connectome", return_value=directed):
-            matrix, labels = tg.connectome(fod, n_seeds=1, segmentation=segmentation)
+            matrix, labels = tg.connectome(
+                fod, n_seeds=1, segmentation=segmentation, model="dti"
+            )
 
         assert isinstance(matrix, csr_matrix)
         np.testing.assert_array_equal(labels, [1, 2])
@@ -293,7 +348,7 @@ class TestConnectome:
         field = nib.Nifti1Image(np.ones((1, 1, 1, 6), dtype=np.float32), np.eye(4))
         segmentation = nib.Nifti1Image(np.zeros((1, 1, 1), dtype=np.int16), np.eye(4))
 
-        matrix, labels = tg.connectome(field, segmentation=segmentation)
+        matrix, labels = tg.connectome(field, segmentation=segmentation, model="dti")
 
         assert isinstance(matrix, csr_matrix)
         assert matrix.shape == (0, 0)
@@ -304,7 +359,9 @@ class TestConnectome:
         field = nib.Nifti1Image(np.zeros((1, 1, 1, 6), dtype=np.float32), np.eye(4))
         segmentation = nib.Nifti1Image(np.array([[[4]]], dtype=np.int16), np.eye(4))
 
-        matrix, labels = tg.connectome(field, segmentation=segmentation)
+        matrix, labels = tg.connectome(
+            field, segmentation=segmentation, model="dti"
+        )
 
         assert isinstance(matrix, csr_matrix)
         assert matrix.shape == (1, 1)

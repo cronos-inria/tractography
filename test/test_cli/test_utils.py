@@ -9,7 +9,9 @@ from nibabel.nifti1 import Nifti1Image
 import tractography as tg
 from tractography.cli.utils import (
     DEFAULT_ALGORITHM,
+    DEFAULT_MODEL,
     add_algorithm_argument,
+    add_model_argument,
     load_domain,
 )
 
@@ -23,6 +25,17 @@ def test_add_algorithm_argument_uses_shared_default_and_choices():
 
     assert defaults.algorithm == DEFAULT_ALGORITHM
     assert selected.algorithm == tg.algorithm.Algorithm.DIFFUSION
+
+
+def test_add_model_argument_uses_shared_default_and_choices():
+    parser = argparse.ArgumentParser()
+    add_model_argument(parser)
+
+    defaults = parser.parse_args([])
+    selected = parser.parse_args(["--model", "sh"])
+
+    assert defaults.model == DEFAULT_MODEL == "auto"
+    assert selected.model == "sh"
 
 
 @pytest.mark.parametrize(
@@ -41,6 +54,28 @@ def test_algorithm_from_image_infers_model_and_constructs_type(algorithm, algori
 
     assert isinstance(result, algorithm_type)
     assert isinstance(result.local_model, tg.local.DiffusionTensorImaging)
+
+
+def test_algorithm_from_image_defaults_six_coefficients_to_dti():
+    field = MGHImage(np.zeros((1, 1, 1, 6), dtype=np.float32), np.eye(4))
+
+    result = tg.algorithm.from_image(field)
+
+    sh_algorithm = tg.algorithm.from_image(field, model="sh")
+    assert isinstance(result.local_model, tg.local.DiffusionTensorImaging)
+    assert isinstance(sh_algorithm.local_model, tg.local.RealSymmetricSphericalHarmonics)
+
+
+@pytest.mark.parametrize("n_parameters", [15, 28, 45])
+def test_algorithm_from_image_selects_supported_sh_prefixes(n_parameters):
+    field = MGHImage(
+        np.zeros((1, 1, 1, n_parameters), dtype=np.float32), np.eye(4)
+    )
+
+    result = tg.algorithm.from_image(field)
+
+    assert isinstance(result.local_model, tg.local.RealSymmetricSphericalHarmonics)
+    assert result.local_model.n_parameters == n_parameters
 
 
 def test_load_domain_reads_vtu_tetrahedral_mesh(tmp_path):

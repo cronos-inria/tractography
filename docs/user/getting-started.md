@@ -84,7 +84,7 @@ Pass an explicit algorithm instance to use diffusion tracking instead.
 Diffusion requires a local model built from the FOD image's coefficient count:
 
 ```python
-local_model = tg.local.from_shape(fod.shape)
+local_model = tg.local.from_shape(fod.shape, model="sh")
 diffusion_algorithm = tg.algorithm.Diffusion(local_model, rng=42)
 
 diffusion_tractogram = tg.tractogram(

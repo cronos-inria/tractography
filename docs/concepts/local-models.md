@@ -6,14 +6,18 @@ The model coefficients are typically stored in a [field](../developer/fields.md)
 
 ## Models used during tracking
 
-The tracking kernels currently recognize two coefficient layouts, selected from the last dimension of the FOD data:
+The tracking kernels support diffusion tensors and real symmetric spherical harmonics.
+Choose a model explicitly when constructing a local model or when the public API constructs its default algorithm with `model=`.
+The CLI commands for tractogram, connectome, and TOD accept the same choice through `--model {auto,dti,sh}`.
 
-- Six coefficients represent a diffusion tensor, ordered as `Dxx`, `Dyy`, `Dzz`, `Dxy`, `Dxz`, `Dyz`.
+- Six coefficients are treated as a diffusion tensor by automatic selection, with order `Dxx`, `Dyy`, `Dzz`, `Dxy`, `Dxz`, `Dyz`.
+  Select `model="sh"` only when the data intentionally use the six-coefficient SH basis through `lmax=2`.
   The directional value is the quadratic form `uᵀ D u`, where `u` is a unit orientation vector.
-- Forty-five coefficients represent a real symmetric spherical-harmonic FOD with maximum even degree `lmax=8`.
+- Real symmetric SH counts of 1, 15, 28, and 45 represent complete bases through maximum even degrees `lmax=0`, 4, 6, and 8, respectively, and are selected automatically.
   The coefficients are evaluated against the real spherical-harmonic basis and transformed to a positive value.
 
-Other coefficient counts are not currently supported by tracking and raise `ValueError` during model selection.
+Other coefficient counts are unsupported by the built-in models and raise `ValueError` during model selection.
+An explicitly supplied algorithm uses its own local model and must have the same coefficient count as the field.
 
 ## Evaluation interface
 
